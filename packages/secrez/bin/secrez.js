@@ -28,54 +28,16 @@ if (nodeTooOld) {
 
 const MainPrompt = require("../src/prompts/MainPrompt");
 const Logger = require("../src/utils/Logger");
-// Check if the package was installed with pnpm (skip check in development)
-// const installPath = __dirname;
-// if (process.env.NODE_ENV !== "dev" && installPath.indexOf("pnpm") === -1) {
-//   console.error(chalk.red.bold("\n⚠️  Installation Error\n"));
-//   console.error(
-//     chalk.yellow(
-//       "Secrez must be installed globally using pnpm.\n" +
-//         "It appears this package was installed with a different package manager.\n"
-//     )
-//   );
-//   console.error(chalk.white("\nPlease follow these steps:\n"));
-//   console.error(
-//     chalk.cyan(
-//       "1. Uninstall secrez using the package manager you previously used:\n" +
-//         "   - If you used npm:  " +
-//         chalk.bold("npm uninstall -g secrez") +
-//         "\n" +
-//         "   - If you used yarn: " +
-//         chalk.bold("yarn global remove secrez") +
-//         "\n"
-//     )
-//   );
-//   console.error(
-//     chalk.cyan(
-//       "2. Install pnpm globally if you haven't already:\n" +
-//         "   " +
-//         chalk.bold("npm install -g pnpm") +
-//         "\n"
-//     )
-//   );
-//   console.error(
-//     chalk.cyan("3. Setup pnpm:\n" + "   " + chalk.bold("pnpm setup") + "\n")
-//   );
-//   console.error(
-//     chalk.cyan(
-//       "4. Install secrez globally using pnpm:\n" +
-//         "   " +
-//         chalk.bold("pnpm install -g secrez") +
-//         "\n"
-//     )
-//   );
-//   process.exit(1);
-// }
 
 const optionDefinitions = [
   {
     name: "help",
     alias: "h",
+    type: Boolean,
+  },
+  {
+    name: "version",
+    alias: "v",
     type: Boolean,
   },
   {
@@ -103,6 +65,11 @@ const optionDefinitions = [
     alias: "l",
     type: String,
   },
+  {
+    name: "update",
+    alias: "u",
+    type: Boolean,
+  },
 ];
 
 function error(message) {
@@ -124,6 +91,11 @@ try {
   });
 } catch (e) {
   error(e.message);
+}
+
+if (options.version) {
+  Logger.reset(`v${pkg.version}`);
+  process.exit(0);
 }
 
 if (options.container) {
@@ -155,6 +127,7 @@ if (options.help) {
 
 Options:
   -h, --help              This help.
+  -v, --version           Print the installed version and exit.
   -c, --container         The data are saved in ~/.secrez by default. 
                           In you chose a different directory you must pass it 
                           anytime you run Secrez. The path must be absolute 
@@ -168,12 +141,18 @@ Options:
                           is git-ignored). Do it only if you computer is very safe.               
   -l, --localDir          The local (out of the enctrypted fs) working dir. "~" by default.
   -t, --timeout           The timeout in seconds before the screen is cleared. By default it is 180 seconds.
+  -u, --update            Look up newer versions on npm and install one with pnpm.
+                          A newer stable release is installed directly. A beta or
+                          alpha is offered only when this copy is already the latest
+                          stable release.
                         
 Examples:
   $ secrez
   $ secrez -c /var/my-secrets -i 787099 -l ~/Desktop
   $ secrez -si 1213672
   $ secrez -c ~/.secrez-archive -t 60
+  $ secrez --version
+  $ secrez --update
      
 `
   );
@@ -182,6 +161,35 @@ Examples:
 }
 
 (async () => {
+  if (options.update) {
+    const fs = require("fs");
+    const { runSelfUpdate } = require("../src/selfUpdate");
+    const Prompt = require("@secrez/prompt");
+    let execPath = __dirname;
+    try {
+      execPath = fs.realpathSync(__dirname);
+    } catch (e) {
+      execPath = __dirname;
+    }
+    const code = await runSelfUpdate({
+      current: pkg.version,
+      execPath,
+      log: (message) => Logger.reset(message),
+      fail: (message) => Logger.red(message),
+      ask: async (message) => {
+        const prompt = new Prompt();
+        const answers = await prompt.ask({
+          name: "install",
+          type: "confirm",
+          message,
+          default: false,
+        });
+        return answers.install === true;
+      },
+    });
+    process.exit(code);
+  }
+
   const prompt = new MainPrompt();
   await prompt.init(options);
   prompt.run(options);
