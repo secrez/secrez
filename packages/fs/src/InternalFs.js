@@ -201,6 +201,7 @@ class InternalFs {
       await this.moveOrUnlink(node, indexFrom, indexTo, fromTrash, entry);
       let originalParent = treeFrom.root.findChildById(originalParentId, true);
       originalParent.removeChild(node);
+      treeFrom.noteRemoved(node);
       if (cross) {
         entry.parent.add(node);
       }
@@ -379,6 +380,7 @@ class InternalFs {
           trash.root.add(node);
         }
         await this.moveOrUnlink(node, index, 1, fromTrash);
+        tree.noteRemoved(node);
       }
       await tree.save();
       await trash.save();

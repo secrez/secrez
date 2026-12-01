@@ -310,6 +310,72 @@ describe("#Tree", function () {
       assert.equal(Object.keys(deleteds).length, 1);
     });
 
+    it("should not recover a deleted file when its blob is still on disk", async function () {
+      signedUp = false;
+      let { secrez, internalFs } = await startTree();
+      let dataPath = internalFs.tree.dataPath;
+      await internalFs.make({
+        path: "/algo",
+        type: secrez.config.types.TEXT,
+        content: "old",
+      });
+      let secret = (await fs.readdir(dataPath)).find((file) =>
+        file.startsWith(String(secrez.config.types.TEXT))
+      );
+      let backup = path.resolve(__dirname, "../tmp/test/algo-blob");
+      await fs.copy(path.join(dataPath, secret), backup);
+      await internalFs.change({
+        path: "/algo",
+        newPath: "trash:/",
+        removing: true,
+      });
+      await fs.copy(backup, path.join(dataPath, secret));
+
+      let tmp = await startTree();
+      assert.equal(tmp.tree.alerts.length, 0);
+      assert.throws(() => tmp.tree.root.getChildFromPath("/algo"));
+      assert.isTrue((tmp.tree.root.removed || []).length > 0);
+    });
+
+    it("should keep a recreated file when the deleted blob reappears", async function () {
+      signedUp = false;
+      let { secrez, internalFs } = await startTree();
+      let dataPath = internalFs.tree.dataPath;
+      await internalFs.make({
+        path: "/popo.yml",
+        type: secrez.config.types.TEXT,
+        content: "old",
+      });
+      let secret = (await fs.readdir(dataPath)).find((file) =>
+        file.startsWith(String(secrez.config.types.TEXT))
+      );
+      let backup = path.resolve(__dirname, "../tmp/test/popo-blob");
+      await fs.copy(path.join(dataPath, secret), backup);
+      await internalFs.change({
+        path: "/popo.yml",
+        newPath: "trash:/",
+        removing: true,
+      });
+      await internalFs.make({
+        path: "/popo.yml",
+        type: secrez.config.types.TEXT,
+        content: "new",
+      });
+      await fs.copy(backup, path.join(dataPath, secret));
+
+      let tmp = await startTree();
+      assert.equal(tmp.tree.alerts.length, 0);
+      let node = tmp.tree.root.getChildFromPath("/popo.yml");
+      assert.equal((await tmp.tree.getEntryDetails(node)).content, "new");
+      let names = Object.values(tmp.tree.root.children).map((child) =>
+        child.getName()
+      );
+      assert.deepEqual(
+        names.filter((name) => name.startsWith("popo")),
+        ["popo.yml"]
+      );
+    });
+
     it("should simulate a lost index in the repo and recover the entries when no valid tree is found", async function () {
       signedUp = false;
 

@@ -8,6 +8,7 @@
 - edit YAML fields whose values are numbers. A value such as `0002` is saved as `"0002"`, so it stays a string. A plain number such as `234` stays a number
 - `touch` on an existing name creates the next numbered file (`algo.2`, `cico.2.yml`) instead of reporting that the name is taken. The `-v` option is removed; numbering is always on
 - `touch -f` adds a field to a YAML card. A path without an extension becomes `.yaml` (`touch gilbert -f name -c 'Albert Goose'`). If that card already exists, the field is added only when it is missing
+- recovery skips a file that was deleted or moved to another dataset, even when its encrypted blob is still in `data/`. A new file later created at the same path stays the only file there
 - add `gen` to generate a random password. With a path, one message reports the saved value, for example `Added field "code" to /cico.yml with "592f"` or `Updated field "code" in /cico.yml with "592f"`. A YAML value stays a string, including digit-only passwords
 - the command prompt ignores the line the terminal resends when raw mode turns back on, so a command is not run a second time
 - reset the terminal before a restart, so the new process receives the master password

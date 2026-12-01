@@ -112,7 +112,7 @@ class Tree {
 
         // verify the tree
         let allFilesOnTree = Tree.getAllFilesOnTree(this.root).sort();
-        const filesNotOnTree = [];
+        let filesNotOnTree = [];
         for (let i = 0; i < allSecretsFiles.length; i++) {
           let file = allSecretsFiles[i];
           if (!allFilesOnTree.includes(file)) {
@@ -120,28 +120,18 @@ class Tree {
           }
         }
         if (filesNotOnTree.length) {
-          let toBeRecovered = {};
-          let recoveredEntries = [];
-          FOR: for (let i = 1; i < allIndexes.length; i++) {
+          let olderRoots = [];
+          for (let i = 1; i < allIndexes.length; i++) {
             json = JSON.parse(allIndexes[i].content);
             let root = Node.fromJSON(json, this.secrez, allSecretsFiles);
-            allFilesOnTree = Tree.getAllFilesOnTree(root).sort();
-            for (let j = 0; j < filesNotOnTree.length; j++) {
-              let f = filesNotOnTree[j];
-              if (allFilesOnTree.includes(f.encryptedName)) {
-                let node = root.findChildById(f.id);
-                if (node) {
-                  let k = allSecretsFiles.indexOf(f.encryptedName);
-                  toBeRecovered[node.getPath()] = allSecrets[k];
-                  filesNotOnTree.splice(j, 1);
-                  j--;
-                }
-              }
-              if (!files.length) {
-                break FOR;
-              }
-            }
+            if (root) olderRoots.push(root);
           }
+          let { toBeRecovered, unknown } = this.classifyMissing(
+            filesNotOnTree,
+            olderRoots
+          );
+          let recoveredEntries = [];
+          filesNotOnTree = unknown;
           let paths = Object.keys(toBeRecovered).sort();
           for (let p of paths) {
             let entry = toBeRecovered[p];
@@ -210,6 +200,51 @@ class Tree {
       await this.loadTags();
     }
     this.status = Tree.statutes.LOADED;
+  }
+
+  noteRemoved(node) {
+    if (!node || typeof node.getAllFiles !== "function") return;
+    this.noteRemovedFiles(node.getAllFiles());
+  }
+
+  noteRemovedFile(encryptedName) {
+    this.noteRemovedFiles([encryptedName]);
+  }
+
+  noteRemovedFiles(names) {
+    if (!this.root.removed) this.root.removed = [];
+    let live = new Set(this.root.getAllFiles());
+    for (let name of names || []) {
+      if (!name || live.has(name) || this.root.removed.includes(name)) continue;
+      this.root.removed.push(name);
+    }
+  }
+
+  // Newest mention wins. A blob listed in `r` stays out unless a newer index
+  // still has it as a live file. Blobs no index mentions stay unknown.
+  classifyMissing(filesNotOnTree, olderRoots) {
+    let decision = new Map();
+    for (let root of [this.root, ...(olderRoots || [])]) {
+      for (let name of Tree.getAllFilesOnTree(root)) {
+        if (!decision.has(name)) decision.set(name, { present: true, root });
+      }
+      for (let name of root.removed || []) {
+        if (!decision.has(name)) decision.set(name, { present: false });
+      }
+    }
+    let toBeRecovered = {};
+    let unknown = [];
+    for (let entry of filesNotOnTree) {
+      let found = decision.get(entry.encryptedName);
+      if (!found) {
+        unknown.push(entry);
+      } else if (found.present && found.root !== this.root) {
+        let node = found.root.findChildById(entry.id);
+        if (node) toBeRecovered[node.getPath()] = entry;
+        else unknown.push(entry);
+      }
+    }
+    return { toBeRecovered, unknown };
   }
 
   optimizeResults(entries) {
