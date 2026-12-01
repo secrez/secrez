@@ -1,7 +1,10 @@
 const { config, Entry } = require("@secrez/core");
-const { yamlStringify } = require("@secrez/utils");
+const { isYaml, yamlParse, yamlStringify } = require("@secrez/utils");
 const { newWallet, getWalletFromMnemonic } = require("@secrez/eth");
 const { Node } = require("@secrez/fs");
+
+// Message already printed; exec must not add "created" or "updated".
+const FIELD_DONE = {};
 
 class Touch extends require("../Command") {
   setHelpAndCompletion() {
@@ -26,6 +29,11 @@ class Touch extends require("../Command") {
       {
         name: "content",
         alias: "c",
+        type: String,
+      },
+      {
+        name: "field",
+        alias: "f",
         type: String,
       },
       {
@@ -56,11 +64,6 @@ class Touch extends require("../Command") {
       {
         name: "include-mnemonic",
         alias: "m",
-        type: Boolean,
-      },
-      {
-        name: "version-if-exists",
-        alias: "v",
         type: Boolean,
       },
       {
@@ -123,7 +126,78 @@ class Touch extends require("../Command") {
     };
   }
 
+  yamlCardPath(p) {
+    if (typeof p !== "string" || !p || isYaml(p)) return p;
+    let base = p.split("/").pop();
+    if (base.includes(".")) {
+      throw new Error(
+        'The "--field (-f)" option applies only to .yml / .yaml card files.'
+      );
+    }
+    return `${p}.yaml`;
+  }
+
+  async writeField(options, data) {
+    let field = String(options.field).trim();
+    if (!field) {
+      throw new Error(
+        'If you pass "--field (-f)", it must be a non-empty name.'
+      );
+    }
+    let tree = data.tree;
+    let p = tree.getNormalizedPath(data.path);
+    let node;
+    try {
+      node = tree.root.getChildFromPath(p);
+    } catch (e) {
+      node = null;
+    }
+    let value = options.content == null ? "" : options.content;
+    if (!node) {
+      let sanitizedPath = Entry.sanitizePath(data.path);
+      if (sanitizedPath !== data.path) {
+        throw new Error("A filename cannot contain \\/><|:&?*^$ chars.");
+      }
+      options.type = config.types.TEXT;
+      options.content = yamlStringify({ [field]: value });
+      options.versionIfExists = false;
+      return await this.internalFs.make(options);
+    }
+    if (!Node.isFile(node) || !Node.isText(node)) {
+      throw new Error(`"${node.getPath()}" is not a yaml file.`);
+    }
+    let details = await tree.getEntryDetails(node);
+    let parsed;
+    if (details.content == null || details.content === "") {
+      parsed = {};
+    } else {
+      try {
+        parsed = yamlParse(details.content);
+      } catch (e) {
+        throw new Error("The yaml file exists but it is malformed.");
+      }
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error("The yaml file exists but it is malformed.");
+    }
+    if (Object.prototype.hasOwnProperty.call(parsed, field)) {
+      this.Logger.grey(
+        `Field "${field}" already exists in "${node.getPath()}".`
+      );
+      return FIELD_DONE;
+    }
+    parsed[field] = value;
+    let fileEntry = node.getEntry();
+    fileEntry.set("content", yamlStringify(parsed));
+    await tree.update(node, fileEntry);
+    this.Logger.grey(`Added field "${field}" to "${node.getPath()}".`);
+    return FIELD_DONE;
+  }
+
   async touch(options = {}) {
+    if (options.field != null && !options.generateWallet) {
+      options.path = this.yamlCardPath(options.path);
+    }
     this.checkPath(options);
     let data = await this.internalFs.getTreeIndexAndPath(options.path);
     let fileExists = false;
@@ -160,6 +234,9 @@ class Touch extends require("../Command") {
       }
       options.content = yamlStringify(content);
     }
+    if (options.field != null && !options.generateWallet) {
+      return await this.writeField(options, data);
+    }
     if (fileExists) {
       await this.internalFs.tree.update(node, options.content);
     } else {
@@ -168,6 +245,8 @@ class Touch extends require("../Command") {
         throw new Error("A filename cannot contain \\/><|:&?*^$ chars.");
       }
       options.type = config.types.TEXT;
+      // Help: an existing name becomes name.2, name.3, and so on.
+      options.versionIfExists = true;
       return await this.internalFs.make(options);
     }
   }
@@ -234,10 +313,12 @@ class Touch extends require("../Command") {
         }
       }
       let newFile = await this.touch(options);
-      if (newFile) {
-        this.Logger.grey(`New file "${newFile.getPath()}" created.`);
-      } else {
-        this.Logger.grey(`File "${options.path}" updated.`);
+      if (newFile !== FIELD_DONE) {
+        if (newFile) {
+          this.Logger.grey(`New file "${newFile.getPath()}" created.`);
+        } else {
+          this.Logger.grey(`File "${options.path}" updated.`);
+        }
       }
     } catch (e) {
       this.Logger.red(e.message);

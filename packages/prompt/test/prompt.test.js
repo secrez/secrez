@@ -485,6 +485,33 @@ describe("@secrez/prompt", function () {
     assert.equal(raw, false);
   });
 
+  it("should ignore a tty replay of the submitted line", async function () {
+    const events = new EventEmitter();
+    const input = Object.assign(events, {
+      isTTY: true,
+      isRaw: false,
+      setRawMode(value) {
+        this.isRaw = value;
+      },
+      resume() {},
+    });
+    let seen = 0;
+    const stop = listen(input, () => {
+      seen += 1;
+    });
+    input.emit("keypress", "t", { name: "t" });
+    assert.equal(seen, 0);
+    await new Promise((resolve) => setImmediate(resolve));
+    input.emit("keypress", "o", { name: "o" });
+    assert.equal(seen, 0);
+    await new Promise((resolve) => setImmediate(resolve));
+    input.emit("keypress", "u", { name: "u" });
+    assert.equal(seen, 1);
+    stop();
+    input.emit("keypress", "c", { name: "c" });
+    assert.equal(seen, 1);
+  });
+
   it("should restore history, jump to an entry, and clear a bad completer", async function () {
     console.error = () => {};
     const { input, prompt } = harness();
