@@ -6,6 +6,10 @@
 - replace Inquirer with `@secrez/prompt`. The command prompt, the questions, and the in-memory editor come from that package. The idle screen clear stays suspended while a question or the editor is on screen
 - change how a write treats the git repo. The remote check runs while you edit, instead of blocking before the editor opens. When a command cannot run because the repo changed, choose one of three actions: update the repo and restart, cancel the operation, or run it anyway. Update stores that command in the history, then runs `git pull --ff-only` and restarts only if the pull succeeds. If the repo has local changes, or the pull fails, Secrez stays in the session. `git -p` refreshes the fingerprint, and the next write still checks the remote. A hard block or a behind-remote state is remembered for the rest of the session, so later commands do not fetch again. Cancelling an edit returns to the unsaved text; leave it with Ctrl-c
 - edit YAML fields whose values are numbers. A value such as `0002` is saved as `"0002"`, so it stays a string. A plain number such as `234` stays a number
+- `touch` on an existing name creates the next numbered file (`algo.2`, `cico.2.yml`) instead of reporting that the name is taken. The `-v` option is removed; numbering is always on
+- `touch -f` adds a field to a YAML card. A path without an extension becomes `.yaml` (`touch gilbert -f name -c 'Albert Goose'`). If that card already exists, the field is added only when it is missing
+- add `gen` to generate a random password. With a path, one message reports the saved value, for example `Added field "code" to /cico.yml with "592f"` or `Updated field "code" in /cico.yml with "592f"`. A YAML value stays a string, including digit-only passwords
+- the command prompt ignores the line the terminal resends when raw mode turns back on, so a command is not run a second time
 - reset the terminal before a restart, so the new process receives the master password
 - remove deprecated `bash` command (use `shell` instead)
 - stop interpolating commands into a shell string: `shell` and `ssh` pass arguments with `spawn`, and `totp --from-clipboard` does the same for `xclip`
