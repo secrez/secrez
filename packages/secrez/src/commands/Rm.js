@@ -94,6 +94,7 @@ class Rm extends require("../Command") {
               })
             );
             delete nodes[0].versions[ts];
+            this.internalFs.trees[datasetIndex].noteRemovedFile(file);
             this.internalFs.trees[datasetIndex].save();
           }
         }

@@ -103,19 +103,29 @@ class Node {
     if (typeof json === "string") {
       json = JSON.parse(json);
     }
+    // Full encrypted names of blobs that left this dataset. Absent on older indexes.
+    let removed = Array.isArray(json.r)
+      ? json.r.filter((name) => typeof name === "string" && name)
+      : [];
 
-    for (let c of json.c) {
+    for (let c of json.c || []) {
       if (c.v[0]) {
         minSize = c.v[0].length;
         break;
       }
     }
+    let removedSet = new Set(removed);
     let files = {};
     for (let f of allFiles) {
+      // A removed blob must not steal the prefix of a file created later.
+      if (removedSet.has(f)) continue;
       files[f.substring(0, minSize)] = f;
     }
     json = Node.preFormat(json, secrez, files);
     let root = Node.initNode(json);
+    if (root) {
+      root.removed = removed;
+    }
     return root;
   }
 
@@ -217,6 +227,13 @@ class Node {
 
     if (Node.isRoot(this)) {
       minSize = this.calculateMinSize(allFiles);
+      let live = new Set(this.getAllFiles());
+      let removed = (this.removed || []).filter(
+        (name) => name && !live.has(name)
+      );
+      if (removed.length) {
+        result.r = removed.slice().sort();
+      }
     }
 
     if (this.versions) {
