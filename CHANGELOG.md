@@ -1,5 +1,9 @@
 # Changelog
 
+**2.2.0-beta.18**
+
+- "Update the repo and restart" no longer returns to the prompt when the repo has local commits or uncommitted files. If the repo is behind, Secrez runs `git pull --ff-only` and restarts only when the pull succeeds. If it is not behind, Secrez restarts without pulling
+
 **2.2.0-beta.17**
 
 - recovery skips a file that was deleted or moved to another dataset, even when its encrypted blob is still in `data/`. A new file later created at the same path stays the only file there
