@@ -192,10 +192,11 @@ class Command extends PreCommand {
   async applyUpdate(conflictCheck) {
     this.rememberPendingCommand();
     const status = conflictCheck && conflictCheck.status;
-    const ahead = (status && status.ahead) || 0;
-    const uncommitted = (status && status.uncommitted) || 0;
     const behind = (status && status.behind) || 0;
-    if (ahead > 0 || uncommitted > 0) return false;
+    // A dirty or diverged tree used to return here with no message, so
+    // "Update the repo and restart" put the prompt back as if nothing
+    // had been chosen. Ask git. A fast-forward that cannot run fails
+    // in the open, and a repo that is not behind only restarts.
     return this.realignAndRelaunch({ pull: behind > 0 });
   }
 

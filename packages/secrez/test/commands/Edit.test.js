@@ -392,7 +392,7 @@ describe("#Edit", function () {
     assert.notMatch(output, /Operation blocked for data integrity/);
   });
 
-  it("should not restart when the repo cannot be fast-forwarded", async function () {
+  it("should try to pull when update is chosen and the worktree is dirty", async function () {
     prompt.inquirer = {};
     C.rm.useSelect = async () => "Update the repo and restart";
     C.rm.readGitConflictStatus = async () => ({
@@ -409,8 +409,7 @@ describe("#Edit", function () {
     let output = inspect.output.map((e) => decolorize(e)).join("\n");
     assert.isFalse(proceed);
     assert.match(output, /cannot realign this repo automatically/);
-    assert.notMatch(output, /Would relaunch/);
-    assert.notMatch(output, /Would realign/);
+    assert.match(output, /Would realign and relaunch/);
   });
 
   it("should pull before restarting when the repo is only behind", async function () {
