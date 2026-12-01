@@ -9,8 +9,8 @@ const DEFAULT_FIELD = "password";
 const CHARSET = {
   a: "abcdefghijklmnopqrstuvwxyz",
   A: "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
-  "1": "0123456789",
-  "#": '!@#$%^&*()-_=+[]{};:,.<>?',
+  1: "0123456789",
+  "#": "!@#$%^&*()-_=+[]{};:,.<>?",
 };
 
 const DEFAULT_SET_KEYS = ["a", "A", "1", "#"];
@@ -61,7 +61,7 @@ class Gen extends require("../Command") {
         "Generates a strong random password, prints it, and optionally saves it to a file.",
         `Default length is ${DEFAULT_LENGTH} (raised if subsets need more slots); default charset is aA1# (lower, upper, digits, symbols). `,
         "Use --set (-s) to pick subsets with a, A, 1, # in any order; duplicates are ignored. If you pass -s, it must include a charset value.",
-        "With --path (-p): new plaintext files contain only the password; .yml / .yaml cards get a field (default \"password\"; use --field / -f to choose another key). Existing files are updated accordingly (Totp-like merge on YAML).",
+        'With --path (-p): new plaintext files contain only the password; .yml / .yaml cards get a field (default "password"; use --field / -f to choose another key). Existing files are updated accordingly (Totp-like merge on YAML).',
       ],
       examples: [
         ["gen", `Print a ${DEFAULT_LENGTH}-character password (full aA1#).`],
@@ -79,7 +79,10 @@ class Gen extends require("../Command") {
           "gen secrets/app.yml",
           'Generate and merge into yaml field "password" (create card if missing).',
         ],
-        ["gen site.yml -f api_key", 'YAML only: set or overwrite field "api_key".'],
+        [
+          "gen site.yml -f api_key",
+          'YAML only: set or overwrite field "api_key".',
+        ],
       ],
     };
   }
@@ -279,9 +282,7 @@ class Gen extends require("../Command") {
     try {
       this.validate(options);
       if (options.set === null) {
-        throw new Error(
-          'Missing value for "--set" (-s). Example: gen -s aA1#'
-        );
+        throw new Error('Missing value for "--set" (-s). Example: gen -s aA1#');
       }
 
       let charsetKeys =

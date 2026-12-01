@@ -51,9 +51,21 @@ describe("#recovery with three git clones", function () {
       B: path.join(testDir, "local-b"),
       C: path.join(testDir, "local-c"),
     };
-    await cloneFromBareRemote(testDir, path.join(testDir, "remote.git"), "local-a");
-    await cloneFromBareRemote(testDir, path.join(testDir, "remote.git"), "local-b");
-    await cloneFromBareRemote(testDir, path.join(testDir, "remote.git"), "local-c");
+    await cloneFromBareRemote(
+      testDir,
+      path.join(testDir, "remote.git"),
+      "local-a"
+    );
+    await cloneFromBareRemote(
+      testDir,
+      path.join(testDir, "remote.git"),
+      "local-b"
+    );
+    await cloneFromBareRemote(
+      testDir,
+      path.join(testDir, "remote.git"),
+      "local-c"
+    );
     for (let repo of Object.values(repos)) {
       await configureGitUser(repo);
     }

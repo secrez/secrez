@@ -11,7 +11,7 @@ const assert = chai.assert;
 const { password, iterations } = require("../fixtures");
 const { yamlParse } = require("@secrez/utils");
 
-const SPECIAL_POOL = '!@#$%^&*()-_=+[]{};:,.<>?';
+const SPECIAL_POOL = "!@#$%^&*()-_=+[]{};:,.<>?";
 
 describe("#Gen", function () {
   let prompt;

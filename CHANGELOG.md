@@ -1,12 +1,70 @@
 # Changelog
 
-**2.2.0**
+**2.2.0-beta.17**
 
-- replace the system editor with an integrated in-memory editor for `edit`. Secrets stay in memory and are no longer written to temporary files. The `-e`/`--editor` and `-i`/`--internal` options are removed; the in-memory editor is the only editor
+- recovery skips a file that was deleted or moved to another dataset, even when its encrypted blob is still in `data/`. A new file later created at the same path stays the only file there
+
+**2.2.0-beta.16**
+
+- `touch` on an existing name creates the next numbered file (`algo.2`, `cico.2.yml`). The `-v` option is removed; numbering is always on
+- `touch -f` adds a field to a YAML card. A path without an extension becomes `.yaml` (`touch gilbert -f name -c 'Albert Goose'`). If that card already exists, the field is added only when it is missing
+- add `gen` to generate a random password. With a path, one message reports the saved value, for example `Added field "code" to /cico.yml with "592f"` or `Updated field "code" in /cico.yml with "592f"`. A YAML value stays a string, including digit-only passwords
+- the command prompt ignores the line the terminal resends when raw mode turns back on, so a command is not run a second time
+
+**2.2.0-beta.15**
+
+- replace `otplib` 12 with 13. `totp` still generates the same 6-digit, 30-second codes, including secrets shorter than 16 bytes
+
+**2.2.0-beta.14**
+
+- Ctrl-C at the command prompt asks you to press it again. A second press within 500ms signs out
+
+**2.2.0-beta.13**
+
+- Ctrl-C during signup or login closes Secrez
+
+**2.2.0-beta.11**
+
 - replace Inquirer with `@secrez/prompt`. The command prompt, the questions, and the in-memory editor come from that package. The idle screen clear stays suspended while a question or the editor is on screen
-- change how a write treats the git repo. The remote check runs while you edit, instead of blocking before the editor opens. When a command cannot run because the repo changed, choose one of three actions: update the repo and restart, cancel the operation, or run it anyway. Update stores that command in the history, then runs `git pull --ff-only` and restarts only if the pull succeeds. If the repo has local changes, or the pull fails, Secrez stays in the session. `git -p` refreshes the fingerprint, and the next write still checks the remote. A hard block or a behind-remote state is remembered for the rest of the session, so later commands do not fetch again. Cancelling an edit returns to the unsaved text; leave it with Ctrl-c
 - edit YAML fields whose values are numbers. A value such as `0002` is saved as `"0002"`, so it stays a string. A plain number such as `234` stays a number
 - reset the terminal before a restart, so the new process receives the master password
+- companion workspace release: `@secrez/prompt@1.0.0`
+
+**2.2.0-beta.10**
+
+- add `@secrez/prompt`, the package that replaces Inquirer
+
+**2.2.0-beta.9**
+
+- at login, when the repo is behind the remote, choose one of three actions: update the repo and restart, cancel the operation, or run it anyway. Update stores that command in the history, then runs `git pull --ff-only` and restarts only if the pull succeeds. If the repo has local changes, or the pull fails, Secrez stays in the session. `git -p` refreshes the fingerprint, and the next write still checks the remote. Cancelling an edit returns to the unsaved text; leave it with Ctrl-c
+
+**2.2.0-beta.8**
+
+- a behind-remote state is remembered for the rest of the session, so later commands do not fetch again
+
+**2.2.0-beta.7**
+
+- the remote check runs while you edit. A hard block is remembered for the rest of the session
+
+**2.2.0-beta.5**
+
+- speed up the in-memory editor
+
+**2.2.0-beta.4**
+
+- fix the help line in the in-memory editor
+
+**2.2.0-beta.3**
+
+- fix invisible characters in the in-memory editor
+
+**2.2.0-beta.2**
+
+- leaving the in-memory editor keeps stdin open, so the next prompt still accepts input
+
+**2.2.0-beta.1**
+
+- replace the system editor with an integrated in-memory editor for `edit`. Secrets stay in memory and are no longer written to temporary files. The `-e`/`--editor` and `-i`/`--internal` options are removed; the in-memory editor is the only editor
 - remove deprecated `bash` command (use `shell` instead)
 - stop interpolating commands into a shell string: `shell` and `ssh` pass arguments with `spawn`, and `totp --from-clipboard` does the same for `xclip`
 - vault permissions (FS-1): secure legacy containers to `0o700` dirs / `0o600` files at login
@@ -14,7 +72,7 @@
 - require Node.js 22.23.4 or later (`engines.node >=22.23.4`), matching the October 2026 Node.js security release
 - clear cryptographic secrets from memory on `signout`, `quit`, and double `^C` (best-effort buffer zeroing)
 - replace deprecated dependencies: `homedir` → `os.homedir`, `ethereumjs-util` → `ethers.getAddress`, `qrcode-reader` → `jsqr`, upgrade `jimp` to 1.x
-- companion workspace releases: `@secrez/prompt@1.0.0`, `@secrez/core@1.1.0`, `@secrez/crypto@1.1.0`, `@secrez/fs@1.1.0`, `@secrez/utils@1.1.0`, `@secrez/eth@0.0.6`
+- companion workspace releases: `@secrez/core@1.1.0`, `@secrez/crypto@1.1.0`, `@secrez/fs@1.1.0`, `@secrez/utils@1.1.0`, `@secrez/eth@0.0.6`
 - warn at signup when PBKDF2 iterations are below 100,000 and require explicit confirmation to proceed (KDF-3)
 
 **2.1.16**
