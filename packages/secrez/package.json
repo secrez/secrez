@@ -18,7 +18,7 @@
     "@secrez/core": "workspace:~1.1.1",
     "@secrez/crypto": "workspace:~1.1.1",
     "@secrez/eth": "workspace:~0.0.7",
-    "@secrez/fs": "workspace:~1.1.2",
+    "@secrez/fs": "workspace:~1.2.0",
     "@secrez/prompt": "workspace:~1.0.1",
     "@secrez/utils": "workspace:~1.1.2",
     "case": "^1.6.3",
