@@ -87,7 +87,9 @@ describe("#Touch", function () {
     inspect.restore();
     assertConsole(inspect, ['New file "/notes/cico.2.yml" created.']);
     assert.equal(
-      prompt.internalFs.tree.root.getChildFromPath("/notes/cico.yml").getContent(),
+      prompt.internalFs.tree.root
+        .getChildFromPath("/notes/cico.yml")
+        .getContent(),
       "a: 1"
     );
     assert.equal(
@@ -374,9 +376,7 @@ describe("#Touch", function () {
       content: "Someone Else",
     });
     inspect.restore();
-    assertConsole(inspect, [
-      'Field "name" already exists in "/gilbert.yaml".',
-    ]);
+    assertConsole(inspect, ['Field "name" already exists in "/gilbert.yaml".']);
 
     let card = yamlParse(
       prompt.internalFs.tree.root.getChildFromPath("/gilbert.yaml").getContent()
