@@ -1,5 +1,9 @@
 # Changelog
 
+**2.2.0-beta.19**
+
+- `secrez --update` reads the versions published on npm and installs one with pnpm. A newer stable release is installed directly. A beta or alpha is offered only when this copy is already the latest stable release. From a source checkout the command stops
+
 **2.2.0-beta.18**
 
 - "Update the repo and restart" no longer returns to the prompt when the repo has local commits or uncommitted files. If the repo is behind, Secrez runs `git pull --ff-only` and restarts only when the pull succeeds. If it is not behind, Secrez restarts without pulling
