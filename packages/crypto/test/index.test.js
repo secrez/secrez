@@ -142,6 +142,27 @@ describe("#Crypto", function () {
       assert.equal(Crypto.b64Hash(derivedPassword), hash23456iterations);
     });
 
+    it("should derive the same scrypt key from the same salt", function () {
+      const saltBytes = Buffer.from("0123456789abcdef");
+      const options = { N: 1024, r: 8, p: 1, keyLen: 32 };
+      const first = Crypto.scryptKey(password, saltBytes, options);
+      const second = Crypto.scryptKey(password, saltBytes, options);
+      assert.equal(first.length, 32);
+      assert.deepEqual(first, second);
+    });
+
+    it("should reject a scrypt cost that is not a power of two", function () {
+      assert.throws(
+        () =>
+          Crypto.scryptKey(password, Buffer.from("0123456789abcdef"), {
+            N: 1000,
+            r: 8,
+            p: 1,
+          }),
+        /power of two/
+      );
+    });
+
     it("should generate a random string", async function () {
       let randomString = await Crypto.getRandomString();
       assert.equal(randomString.length, 24);

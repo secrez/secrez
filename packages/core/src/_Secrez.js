@@ -5,6 +5,7 @@ const { RETURN_UINT8_ARRAY } = require("./config/booleans");
 
 const Crypto = require("@secrez/crypto");
 const bs64 = Crypto.bs64;
+const { newAccountKdf } = require("./accountKdf");
 
 function zeroSensitive(value) {
   if (!value) {
@@ -58,6 +59,38 @@ module.exports = function () {
       __.derivedPassword = await _Secrez.derivePassword(password, iterations);
     }
 
+    async initV4(password, kdf) {
+      __.password = _Secrez.normalizePassword(password);
+      __.kdf = kdf;
+      __.derivedPassword = _Secrez.derivePasswordV4(__.password, kdf);
+      delete __.iterations;
+    }
+
+    // Rewrap the master key already in this session. The password and the
+    // master key stay in the closure; the caller only receives the signed file.
+    migrateToV4() {
+      const previous = this.conf.data;
+      const kdf = newAccountKdf();
+      __.password = _Secrez.normalizePassword(__.password);
+      __.kdf = kdf;
+      __.derivedPassword = _Secrez.derivePasswordV4(__.password, kdf);
+      delete __.iterations;
+      const sign = Object.assign({}, previous.sign, { alg: "ed25519" });
+      const box = Object.assign({}, previous.box, { alg: "x25519" });
+      return this.signData({
+        id: previous.id,
+        sign,
+        box,
+        key: this.preEncrypt(__.masterKey),
+        hash: previous.hash,
+        when: previous.when,
+        version: 4,
+        migratedFrom: 3,
+        kdf,
+        cipher: "xsalsa20-poly1305",
+      });
+    }
+
     preEncrypt(data) {
       return Crypto.encrypt(data, __.derivedPassword);
     }
@@ -70,10 +103,15 @@ module.exports = function () {
         if (!this.secrez) {
           throw new Error("Secrez not initiated");
         }
-        if (!fs.existsSync(this.secrez.config.keysPath)) {
+        const keyFile =
+          this.secrez.config.keysPathV4 &&
+          fs.existsSync(this.secrez.config.keysPathV4)
+            ? this.secrez.config.keysPathV4
+            : this.secrez.config.keysPath;
+        if (!fs.existsSync(keyFile)) {
           throw new Error("Account not set yet");
         }
-        conf = JSON.parse(fs.readFileSync(this.secrez.config.keysPath, "utf8"));
+        conf = JSON.parse(fs.readFileSync(keyFile, "utf8"));
       }
       if (encryptedData === __.encryptedMasterKey) {
         throw new Error("Forbidden");
@@ -119,6 +157,12 @@ module.exports = function () {
     }
 
     async verifyPassword(password) {
+      if (this.conf.data.version === 4) {
+        return (
+          __.derivedPassword ===
+          _Secrez.derivePasswordV4(password, this.conf.data.kdf)
+        );
+      }
       return (
         __.derivedPassword ===
         (await _Secrez.derivePassword(password, __.iterations))
@@ -127,6 +171,23 @@ module.exports = function () {
 
     async changePassword(password = __.password, iterations = __.iterations) {
       let data = this.conf.data;
+      if (data.version === 4) {
+        if (iterations != null) {
+          throw new Error(
+            "A version 4 key does not use an iteration count. Change the password instead."
+          );
+        }
+        const kdf = Object.assign({}, data.kdf, {
+          salt: Crypto.bs64.encode(Crypto.randomBytes(16)),
+        });
+        __.password = _Secrez.normalizePassword(password);
+        __.kdf = kdf;
+        __.derivedPassword = _Secrez.derivePasswordV4(__.password, kdf);
+        data.kdf = kdf;
+        delete data.keys;
+        data.key = this.preEncrypt(__.masterKey);
+        return data;
+      }
       __.password = password;
       __.iterations = iterations;
       __.derivedPassword = await _Secrez.derivePassword(password, iterations);
@@ -199,6 +260,9 @@ module.exports = function () {
         __.encryptedBoxPrivateKey = data.box.secretKey;
         __.encryptedSignPrivateKey = data.sign.secretKey;
       } catch (e) {
+        if (data.version === 4) {
+          throw new Error("Wrong password");
+        }
         throw new Error("Wrong password or wrong number of iterations");
       }
       if (utils.secureCompare(Crypto.b64Hash(__.masterKey), data.hash)) {
@@ -208,10 +272,30 @@ module.exports = function () {
       }
     }
 
+    static normalizePassword(password) {
+      if (typeof password !== "string" || password.length === 0) {
+        throw new Error("Not a valid string");
+      }
+      return password.normalize("NFKC");
+    }
+
     static async derivePassword(password = __.password, iterations) {
       password = Crypto.SHA3(password);
       let salt = Crypto.SHA3(password + iterations.toString());
       return bs64.encode(Crypto.deriveKey(password, salt, iterations, 32));
+    }
+
+    static derivePasswordV4(password, kdf) {
+      const normalized = _Secrez.normalizePassword(password);
+      const salt = Crypto.bs64.decode(kdf.salt);
+      return bs64.encode(
+        Crypto.scryptKey(normalized, salt, {
+          N: kdf.N,
+          r: kdf.r,
+          p: kdf.p,
+          keyLen: kdf.keyLen || 32,
+        })
+      );
     }
 
     signData(data) {

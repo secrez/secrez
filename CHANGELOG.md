@@ -1,5 +1,11 @@
 # Changelog
 
+**2.2.0-beta.20**
+
+- account keys move to version 4. The first successful login rewraps the same master key with scrypt (`N = 131072`, `r = 8`, `p = 1`) and a random salt, and writes `keys/version4.json`. `keys/default.json` stays as it was. Commit the new file and push it before opening the container on another computer. A new account is created as version 4 and asks for the password only
+- `--iterations` (`-i`) is deprecated since 2.2.0 and may be removed in a future version. Passing it prints a warning. It is still accepted, and only used to open a version 3 vault. On a version 4 key the count is ignored. `conf` can still change the password, which rotates the salt, and refuses to change an iteration count
+- companion workspace releases: `@secrez/core@2.0.0`, `@secrez/crypto@1.2.0`
+
 **2.2.0-beta.19**
 
 - `secrez --update` reads the versions published on npm and installs one with pnpm. A newer stable release is installed directly. A beta or alpha is offered only when this copy is already the latest stable release. From a source checkout the command stops

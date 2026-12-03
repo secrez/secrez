@@ -120,6 +120,12 @@ if (!options.localDir) {
 
 Logger.log("bold", chalk.grey(`Secrez v${pkg.version}`));
 
+if (options.iterations !== undefined) {
+  Logger.yellow(
+    "--iterations (-i) is deprecated since Secrez 2.2.0 and may be removed in a future version. It is only needed to open a version 3 vault."
+  );
+}
+
 if (options.help) {
   Logger.log(
     "reset",
@@ -133,12 +139,12 @@ Options:
                           anytime you run Secrez. The path must be absolute 
                           or relative to the home directory (~/.secrez). If the folder 
                           does not exist, it will be created, included the parents.
-  -i, --iterations        The number of iterations during password 
-                          derivation (based on PBKDF2). Use a number like
-                          294543 or 1125642 (the larger the safer, but also the slower).
-                          It increases exponentially the safety of your password.
-  -s, --save-iterations   Saves the number of iterations in env.json (which 
-                          is git-ignored). Do it only if you computer is very safe.               
+  -i, --iterations        Deprecated since 2.2.0 and may be removed in a future
+                          version. Only needed to open a version 3 vault. A version 4
+                          vault asks for the password only.
+  -s, --save-iterations   Saves that iteration count in env.json (git-ignored)
+                          for the version 3 login above. Do it only if this
+                          computer is safe.               
   -l, --localDir          The local (out of the enctrypted fs) working dir. "~" by default.
   -t, --timeout           The timeout in seconds before the screen is cleared. By default it is 180 seconds.
   -u, --update            Look up newer versions on npm and install one with pnpm.
@@ -149,7 +155,7 @@ Options:
 Examples:
   $ secrez
   $ secrez -c /var/my-secrets -i 787099 -l ~/Desktop
-  $ secrez -si 1213672
+  $ secrez -si 1213672   (deprecated; version 3 vaults only)
   $ secrez -c ~/.secrez-archive -t 60
   $ secrez --version
   $ secrez --update
