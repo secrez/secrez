@@ -36,7 +36,7 @@ class Git extends require("../Command") {
         ["git -s", "Check remote and local changes"],
         [
           "git -p",
-          "Stage, commit (if needed), push changes, and update the fingerprint",
+          "Stage, commit (if needed), and push. Refused when the remote is ahead and there are local changes",
         ],
       ],
     };
@@ -49,11 +49,7 @@ class Git extends require("../Command") {
         let status = await this.internalFs.gitConflictChecker.getGitStatus();
         let warning =
           await this.internalFs.gitConflictChecker.getWarningMessage(status);
-        const localChanges =
-          (status?.uncommitted || 0) > 0 || (status?.ahead || 0) > 0;
-        const localNote = localChanges
-          ? 'There are local changes that have not been published. Run "git -p" to publish them.'
-          : "";
+        const localNote = this.localChangesNote(status);
         if (warning && localNote) {
           return chalk.yellow(`${warning}\n\n${localNote}`);
         }
@@ -71,6 +67,10 @@ class Git extends require("../Command") {
         const status = await this.internalFs.gitConflictChecker.getGitStatus();
         if (status && status.error) {
           return chalk.red(`Git status error: ${status.error}`);
+        }
+
+        if (this.mustAlignFirst(status)) {
+          return chalk.red(this.alignByHandNote());
         }
 
         // No changes and not ahead: nothing to push
@@ -108,6 +108,28 @@ class Git extends require("../Command") {
     } else {
       return "Not a git repository";
     }
+  }
+
+  hasLocalChanges(status) {
+    return (status?.uncommitted || 0) > 0 || (status?.ahead || 0) > 0;
+  }
+
+  mustAlignFirst(status) {
+    return (status?.behind || 0) > 0 && this.hasLocalChanges(status);
+  }
+
+  alignByHandNote() {
+    return 'Quit Secrez and align the repository by hand. "git -p" will not run until then.';
+  }
+
+  localChangesNote(status) {
+    if (!this.hasLocalChanges(status)) {
+      return "";
+    }
+    if (this.mustAlignFirst(status)) {
+      return this.alignByHandNote();
+    }
+    return 'There are local changes that have not been published. Run "git -p" to publish them.';
   }
 
   async exec(options = {}) {

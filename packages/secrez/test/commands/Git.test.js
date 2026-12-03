@@ -129,6 +129,32 @@ describe("#Git", function () {
     assert.match(output, /Run "git -p" to publish them/);
   });
 
+  it("should refuse git -p when the remote and the local repo both changed", async function () {
+    await fs.writeFile(path.join(localDir1, "remote-change.txt"), "remote");
+    await execAsync("git", localDir1, ["add", "remote-change.txt"]);
+    await execAsync("git", localDir1, ["commit", "-m", "Remote change"]);
+    await execAsync("git", localDir1, ["push", "origin", "main"]);
+    await fs.writeFile(path.join(localDir2, "local-change.txt"), "local");
+
+    inspect = stdout.inspect();
+    await C2.git.exec({ status: true });
+    inspect.restore();
+    let output = inspect.output.map((e) => decolorize(e)).join("");
+    assert.match(output, /align the repository by hand/);
+    assert.notMatch(output, /Run "git -p" to publish them/);
+
+    inspect = stdout.inspect();
+    await C2.git.exec({ push: true });
+    inspect.restore();
+    output = inspect.output.map((e) => decolorize(e)).join("");
+    assert.match(output, /git -p" will not run/);
+    const porcelain = await execAsync("git", localDir2, [
+      "status",
+      "--porcelain",
+    ]);
+    assert.match(porcelain.message, /local-change\.txt/);
+  });
+
   it("should handle conflict risk scenario", async function () {
     await fs.writeFile(
       path.join(localDir1, "conflict-test.txt"),
