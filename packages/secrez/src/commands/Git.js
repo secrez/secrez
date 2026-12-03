@@ -33,7 +33,7 @@ class Git extends require("../Command") {
         "Check a git repository status or push current changes and update the fingerprint.",
       ],
       examples: [
-        ["git -s", "Check the git repository status"],
+        ["git -s", "Check remote and local changes"],
         [
           "git -p",
           "Stage, commit (if needed), push changes, and update the fingerprint",
@@ -49,9 +49,21 @@ class Git extends require("../Command") {
         let status = await this.internalFs.gitConflictChecker.getGitStatus();
         let warning =
           await this.internalFs.gitConflictChecker.getWarningMessage(status);
+        const localChanges =
+          (status?.uncommitted || 0) > 0 || (status?.ahead || 0) > 0;
+        const localNote = localChanges
+          ? 'There are local changes that have not been published. Run "git -p" to publish them.'
+          : "";
+        if (warning && localNote) {
+          return chalk.yellow(`${warning}\n\n${localNote}`);
+        }
         if (warning) {
           return chalk.yellow(warning);
-        } else return "No remote changes found.";
+        }
+        if (localNote) {
+          return chalk.yellow(localNote);
+        }
+        return "No remote changes found.";
       }
       if (options.push) {
         const containerPath = this.secrez.config.container;

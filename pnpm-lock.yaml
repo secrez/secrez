@@ -126,7 +126,7 @@ importers:
   packages/fs:
     dependencies:
       '@secrez/core':
-        specifier: workspace:~2.0.0
+        specifier: workspace:~2.0.1
         version: link:../core
       '@secrez/crypto':
         specifier: workspace:~1.2.0
@@ -182,7 +182,7 @@ importers:
   packages/secrez:
     dependencies:
       '@secrez/core':
-        specifier: workspace:~2.0.0
+        specifier: workspace:~2.0.1
         version: link:../core
       '@secrez/crypto':
         specifier: workspace:~1.2.0

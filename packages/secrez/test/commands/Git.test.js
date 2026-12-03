@@ -120,6 +120,15 @@ describe("#Git", function () {
     );
   });
 
+  it("should suggest git -p when there are local changes", async function () {
+    await fs.writeFile(path.join(localDir1, "local-only.txt"), "local");
+    inspect = stdout.inspect();
+    await C.git.exec({ status: true });
+    inspect.restore();
+    const output = inspect.output.map((e) => decolorize(e)).join("");
+    assert.match(output, /Run "git -p" to publish them/);
+  });
+
   it("should handle conflict risk scenario", async function () {
     await fs.writeFile(
       path.join(localDir1, "conflict-test.txt"),
