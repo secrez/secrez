@@ -41,6 +41,14 @@ describe("#VaultPermissions", function () {
     assert.equal(mode, VaultPermissions.fileMode);
   });
 
+  it("should probe a version 3 key file when version 4 is absent", async function () {
+    const secrez = new Secrez();
+    await secrez.init(rootDir);
+    await secrez.signupV3(password, iterations);
+    const probe = await VaultPermissions.probe(secrez.config);
+    assert.equal(probe.probePath, secrez.config.keysPath);
+  });
+
   it("should detect secure vault permissions via probe", async function () {
     const secrez = new Secrez();
     await secrez.init(rootDir);
@@ -48,7 +56,7 @@ describe("#VaultPermissions", function () {
 
     const probe = await VaultPermissions.probe(secrez.config);
     assert.isTrue(probe.secure);
-    assert.equal(probe.probePath, secrez.config.keysPath);
+    assert.equal(probe.probePath, secrez.config.keysPathV4);
   });
 
   it("should secure legacy permissions on login", async function () {
@@ -58,7 +66,7 @@ describe("#VaultPermissions", function () {
 
     await fs.chmod(rootDir, 0o755);
     await fs.chmod(config.keysDataPath, 0o755);
-    await fs.chmod(secrez.config.keysPath, 0o644);
+    await fs.chmod(secrez.config.keysPathV4, 0o644);
 
     assert.isFalse((await VaultPermissions.probe(secrez.config)).secure);
 
@@ -68,7 +76,7 @@ describe("#VaultPermissions", function () {
     const env = await ConfigUtils.getEnv(secrez.config);
     assert.isTrue(env.vaultSecured);
     assert.equal(
-      (await fs.stat(secrez.config.keysPath)).mode & 0o777,
+      (await fs.stat(secrez.config.keysPathV4)).mode & 0o777,
       VaultPermissions.fileMode
     );
   });

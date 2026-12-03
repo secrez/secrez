@@ -33,19 +33,30 @@ class Conf extends require("../Command") {
   help() {
     return {
       description: [
-        "Shows current configuration and allow to change password and number of iterations).",
+        "Shows the configuration and changes the master password. Iteration changes apply only to a version 3 key.",
       ],
       examples: [
         ["conf -s", "shows the general settings"],
         ["conf --new-password", "changes your password"],
-        ["conf --new-iterations-number", "changes the number of iterations"],
+        [
+          "conf --new-iterations-number",
+          "changes the iteration count of a version 3 key",
+        ],
       ],
     };
   }
 
   async showConf(options) {
-    const env = await ConfigUtils.getEnv(this.secrez.config);
     this.Logger.reset(chalk.grey("Container: ") + this.secrez.config.container);
+    const data = this.secrez.getConf().data;
+    if (data.version === 4 && data.kdf) {
+      this.Logger.reset(
+        chalk.grey("KDF: ") +
+          `${data.kdf.name} N=${data.kdf.N} r=${data.kdf.r} p=${data.kdf.p}`
+      );
+      return;
+    }
+    const env = await ConfigUtils.getEnv(this.secrez.config);
     this.Logger.reset(
       chalk.grey("Number of iterations: ") +
         (env.iterations || chalk.yellow("-- not saved locally --"))
@@ -74,6 +85,11 @@ class Conf extends require("../Command") {
     if (pw && it) {
       throw new Error(
         "Changing password and number of iterations in the same operation not allowed"
+      );
+    }
+    if (it && this.secrez.getConf().data.version === 4) {
+      throw new Error(
+        "A version 4 key does not use an iteration count. Change the password instead."
       );
     }
     let message =

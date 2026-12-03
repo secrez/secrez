@@ -3,8 +3,6 @@ const fs = require("fs-extra");
 const Logger = require("./utils/Logger");
 const Prompt = require("./prompts/Prompt");
 
-const LOW_ITERATIONS_WARNING_THRESHOLD = 100000;
-
 function exitIfPromptClosed(error) {
   if (error && error.message === "The command was interrupted by the user.") {
     // eslint-disable-next-line no-process-exit
@@ -22,7 +20,7 @@ class Welcome {
     this.secrez = secrez;
     this.options = options;
     if (prompts) this.prompts = prompts;
-    this.iterations = options.iterations || (await this.getIterations());
+    this.legacyLogin = false;
     if (await fs.pathExists(this.secrez.config.oldKeysPath)) {
       const oldConf = require(this.secrez.config.oldKeysPath);
       if (!oldConf.data.why) {
@@ -47,7 +45,13 @@ Thanks.`);
       }
     }
 
-    if (await fs.pathExists(this.secrez.config.keysPath)) {
+    const hasV4 = await fs.pathExists(this.secrez.config.keysPathV4);
+    const hasV3 = await fs.pathExists(this.secrez.config.keysPath);
+    if (hasV4 || hasV3) {
+      this.legacyLogin = !hasV4;
+      if (this.legacyLogin) {
+        this.iterations = options.iterations || (await this.getIterations());
+      }
       await this.login();
     } else {
       Logger.grey("Please signup to create your local account");
@@ -79,32 +83,6 @@ Thanks.`);
     return parseInt(iterations);
   }
 
-  async confirmLowIterations(iterations) {
-    if (iterations >= LOW_ITERATIONS_WARNING_THRESHOLD) {
-      return true;
-    }
-    Logger.yellow(
-      chalk.bold(`
-Warning: you chose fewer than ${LOW_ITERATIONS_WARNING_THRESHOLD.toLocaleString()} iterations.
-`)
-    );
-    Logger.yellow(
-      `Secrez does not salt the KDF with the password alone: the iteration count is mixed into the salt, which makes offline attacks significantly slower than with a typical password-only salt.
-
-We recommend 500,000–1,000,000 iterations for most setups. A random per-account salt is planned for a future release.`
-    );
-    const { proceed } = await this.ensurePrompts().ask([
-      {
-        name: "proceed",
-        type: "confirm",
-        message: "Continue signup with this iteration count?",
-        default: false,
-      },
-    ]);
-    return proceed;
-  }
-
-  // chimney piano fabric forest curious black hip axis story stool spoil fold
   async saveIterations() {
     if (this.options.saveIterations) {
       await this.secrez.saveIterations(this.iterations);
@@ -129,9 +107,17 @@ We recommend 500,000–1,000,000 iterations for most setups. A random per-accoun
           },
         ]);
         try {
-          await this.secrez.signin(password, this.iterations);
-          if (this.secrez.masterKeyHash) {
+          await this.secrez.signin(
+            password,
+            this.legacyLogin ? this.iterations : undefined
+          );
+          if (this.secrez.masterKeyHash && this.legacyLogin) {
             await this.saveIterations();
+          }
+          if (this.secrez.keyMigrated) {
+            Logger.yellow(
+              "This vault's key was upgraded to version 4 (scrypt). Commit keys/version4.json and push it before opening this container on another computer. keys/default.json was left unchanged."
+            );
           }
           return 0;
         } catch (e) {
@@ -147,11 +133,6 @@ We recommend 500,000–1,000,000 iterations for most setups. A random per-accoun
   async signup() {
     for (;;) {
       try {
-        if (!(await this.confirmLowIterations(this.iterations))) {
-          delete this.options.iterations;
-          this.iterations = await this.getIterations();
-          continue;
-        }
         let p = await this.ensurePrompts().ask([
           {
             name: "password",
@@ -180,8 +161,7 @@ We recommend 500,000–1,000,000 iterations for most setups. A random per-accoun
         ]);
         if (p.password === p.retype) {
           try {
-            await this.secrez.signup(p.password, this.iterations);
-            await this.saveIterations();
+            await this.secrez.signup(p.password);
             return;
           } catch (e) {
             Logger.red(e.message);
@@ -199,6 +179,5 @@ We recommend 500,000–1,000,000 iterations for most setups. A random per-accoun
 }
 
 const welcome = new Welcome();
-welcome.LOW_ITERATIONS_WARNING_THRESHOLD = LOW_ITERATIONS_WARNING_THRESHOLD;
 
 module.exports = welcome;

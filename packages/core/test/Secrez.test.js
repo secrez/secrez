@@ -8,6 +8,7 @@ const Secrez2 = require("../src/Secrez")();
 const Entry = require("../src/Entry");
 const fs = require("fs-extra");
 const config = require("../src/config");
+const { accountScryptParams, PROD_N } = require("../src/accountKdf");
 
 const {
   password,
@@ -51,6 +52,18 @@ describe("#Secrez", function () {
       await secrez2.init(rootDir2);
     });
 
+    describe("accountScryptParams", function () {
+      it("should use the production cost outside tests", function () {
+        const previous = process.env.NODE_ENV;
+        process.env.NODE_ENV = "production";
+        try {
+          assert.equal(accountScryptParams().N, PROD_N);
+        } finally {
+          process.env.NODE_ENV = previous;
+        }
+      });
+    });
+
     describe("derivePassword", async function () {
       it("should derive a password and obtain a predeterminded hash", async function () {
         let derivedPassword = await secrez.derivePassword(password, iterations);
@@ -71,7 +84,7 @@ describe("#Secrez", function () {
         await secrez.init(rootDir);
         await secrez.signup(password, iterations);
 
-        assert.isTrue(await fs.pathExists(secrez.config.keysPath));
+        assert.isTrue(await fs.pathExists(secrez.config.keysPathV4));
         masterKeyHash = secrez.masterKeyHash;
         secrez.signout();
         assert.isUndefined(secrez.masterKeyHash);
@@ -93,7 +106,7 @@ describe("#Secrez", function () {
         await secrez.init(rootDir);
         await secrez.signup(password, iterations);
         await secrez.saveIterations(iterations);
-        assert.isTrue(await fs.pathExists(secrez.config.keysPath));
+        assert.isTrue(await fs.pathExists(secrez.config.keysPathV4));
         assert.isTrue(await fs.pathExists(secrez.config.envPath));
         masterKeyHash = secrez.masterKeyHash;
         secrez.signout();
@@ -126,27 +139,30 @@ describe("#Secrez", function () {
         assert.equal(masterKeyHash, secrez.masterKeyHash);
       });
 
-      it("should signup the user, change iterations and signin", async function () {
+      it("should refuse to change the iteration count of a version 4 key", async function () {
         await secrez.init(rootDir);
         await secrez.signup(password, iterations);
-        masterKeyHash = secrez.masterKeyHash;
-        await secrez.upgradeAccount(undefined, iterations + 100);
+        try {
+          await secrez.upgradeAccount(undefined, iterations + 100);
+          assert.isFalse(true);
+        } catch (e) {
+          assert.match(e.message, /iteration count/);
+        }
         secrez.signout();
-        assert.isUndefined(secrez.masterKeyHash);
-        await secrez.signin(password, iterations + 100);
-        assert.equal(masterKeyHash, secrez.masterKeyHash);
+        await secrez.signin(password);
+        assert.isOk(secrez.getPublicKey());
       });
 
-      it("should signup the user, change password and iterations and signin", async function () {
+      it("should refuse to change password and iterations together on version 4", async function () {
         await secrez.init(rootDir);
         await secrez.signup(password, iterations);
-        masterKeyHash = secrez.masterKeyHash;
+        try {
+          await secrez.upgradeAccount(newPassword, iterations + 100);
+          assert.isFalse(true);
+        } catch (e) {
+          assert.match(e.message, /iteration count/);
+        }
         assert.isTrue(await secrez.verifyPassword(password));
-        await secrez.upgradeAccount(newPassword, iterations + 100);
-        secrez.signout();
-        assert.isUndefined(secrez.masterKeyHash);
-        await secrez.signin(newPassword, iterations + 100);
-        assert.equal(masterKeyHash, secrez.masterKeyHash);
       });
 
       it("should clear secrets from memory on signout", async function () {
@@ -160,6 +176,97 @@ describe("#Secrez", function () {
         assert.equal(secrez.decryptData(encrypted), "some secret");
       });
 
+      it("should accept a password in either unicode form", async function () {
+        await secrez.init(rootDir);
+        const composed = "caf\u00e9";
+        const decomposed = "cafe\u0301";
+        await secrez.signup(composed);
+        const hash = secrez.masterKeyHash;
+        secrez.signout();
+        await secrez.signin(decomposed);
+        assert.equal(hash, secrez.masterKeyHash);
+      });
+
+      it("should migrate a version 3 key and keep the master key", async function () {
+        await secrez.init(rootDir);
+        await secrez.signupV3(password, iterations);
+        const hash = secrez.masterKeyHash;
+        const savedV3 = JSON.parse(
+          await fs.readFile(secrez.config.keysPath, "utf8")
+        );
+        secrez.signout();
+        await secrez.signin(password, iterations);
+        assert.isTrue(secrez.keyMigrated);
+        assert.equal(hash, secrez.masterKeyHash);
+        assert.isTrue(await fs.pathExists(secrez.config.keysPath));
+        const v3After = JSON.parse(
+          await fs.readFile(secrez.config.keysPath, "utf8")
+        );
+        assert.deepEqual(v3After, savedV3);
+        const v4 = JSON.parse(
+          await fs.readFile(secrez.config.keysPathV4, "utf8")
+        );
+        assert.equal(v4.data.version, 4);
+        assert.equal(v4.data.migratedFrom, 3);
+        assert.equal(v4.data.kdf.name, "scrypt");
+        assert.equal(v4.data.cipher, "xsalsa20-poly1305");
+        assert.equal(v4.data.sign.alg, "ed25519");
+        assert.equal(v4.data.box.alg, "x25519");
+        assert.equal(v4.data.hash, hash);
+        secrez.signout();
+        await secrez.signin(password);
+        assert.isFalse(secrez.keyMigrated);
+        assert.equal(hash, secrez.masterKeyHash);
+      });
+
+      it("should change a version 3 password wrapping before migration", async function () {
+        await secrez.init(rootDir);
+        await secrez.signupV3(password, iterations);
+        assert.isTrue(await secrez.verifyPassword(password));
+        const hash = secrez.masterKeyHash;
+        await secrez.upgradeAccount(undefined, iterations + 100);
+        secrez.signout();
+        await secrez.signin(password, iterations + 100);
+        assert.equal(hash, secrez.masterKeyHash);
+      });
+
+      it("should read a saved iteration count when migrating", async function () {
+        await secrez.init(rootDir);
+        await secrez.signupV3(password, iterations);
+        await secrez.saveIterations(iterations);
+        const hash = secrez.masterKeyHash;
+        secrez.signout();
+        await secrez.signin(password);
+        assert.equal(hash, secrez.masterKeyHash);
+        assert.isTrue(await fs.pathExists(secrez.config.keysPathV4));
+      });
+
+      it("should reject an empty password", async function () {
+        await secrez.init(rootDir);
+        try {
+          await secrez.signup("");
+          assert.isFalse(true);
+        } catch (e) {
+          assert.equal(e.message, "Not a valid string");
+        }
+      });
+
+      it("should not write version 4 when the version 3 password is wrong", async function () {
+        await secrez.init(rootDir);
+        await secrez.signupV3(password, iterations);
+        secrez.signout();
+        try {
+          await secrez.signin("wrongPassword", iterations);
+          assert.isFalse(true);
+        } catch (e) {
+          assert.equal(
+            e.message,
+            "Wrong password or wrong number of iterations"
+          );
+        }
+        assert.isFalse(await fs.pathExists(secrez.config.keysPathV4));
+      });
+
       describe("should throw an error", async function () {
         it("trying to signup if Secrez has not been initiated", async function () {
           try {
@@ -168,6 +275,13 @@ describe("#Secrez", function () {
           } catch (e) {
             assert.equal(e.message, "Secrez not initiated");
           }
+          try {
+            await secrez.signupV3(password, iterations);
+            assert.isFalse(true);
+          } catch (e) {
+            assert.equal(e.message, "Secrez not initiated");
+          }
+          assert.isFalse(await secrez.hasAccount());
         });
 
         it("trying to signin if Secrez has not been initiated", async function () {
@@ -191,6 +305,28 @@ describe("#Secrez", function () {
               "An account already exists. Please, sign in or chose a different container directory"
             );
           }
+          try {
+            await secrez.signupV3(password, iterations);
+            assert.isFalse(true);
+          } catch (e) {
+            assert.equal(
+              e.message,
+              "An account already exists. Please, sign in or chose a different container directory"
+            );
+          }
+        });
+
+        it("trying to migrate without the iteration count", async function () {
+          await secrez.init(rootDir);
+          await secrez.signupV3(password, iterations);
+          secrez.signout();
+          try {
+            await secrez.signin(password);
+            assert.isFalse(true);
+          } catch (e) {
+            assert.equal(e.message, "Iterations is missed");
+          }
+          assert.isFalse(await fs.pathExists(secrez.config.keysPathV4));
         });
 
         it("trying to signin if account is not set yet", async function () {
@@ -203,15 +339,13 @@ describe("#Secrez", function () {
           }
         });
 
-        it("trying to signin with missed iterations", async function () {
+        it("should sign in to a version 4 account without an iteration count", async function () {
           await secrez.init(rootDir);
           await secrez.signup(password, iterations);
-          try {
-            await secrez.signin(password);
-            assert.isFalse(true);
-          } catch (e) {
-            assert.equal(e.message, "Iterations is missed");
-          }
+          const hash = secrez.masterKeyHash;
+          secrez.signout();
+          await secrez.signin(password);
+          assert.equal(hash, secrez.masterKeyHash);
         });
 
         it("trying to signin with the wrong password", async function () {
@@ -221,35 +355,27 @@ describe("#Secrez", function () {
             await secrez.signin("wrongPassword", iterations);
             assert.isFalse(true);
           } catch (e) {
-            assert.equal(
-              e.message,
-              "Wrong password or wrong number of iterations"
-            );
+            assert.equal(e.message, "Wrong password");
           }
         });
 
-        it("trying to signin with the right password but wrong number of iterations", async function () {
+        it("should ignore a wrong iteration count on a version 4 account", async function () {
           await secrez.init(rootDir);
           await secrez.signup(password, iterations);
-          try {
-            await secrez.signin(password, iterations - 1);
-            assert.isFalse(true);
-          } catch (e) {
-            assert.equal(
-              e.message,
-              "Wrong password or wrong number of iterations"
-            );
-          }
+          const hash = secrez.masterKeyHash;
+          secrez.signout();
+          await secrez.signin(password, iterations - 1);
+          assert.equal(hash, secrez.masterKeyHash);
         });
 
         it("trying to signin with the right password but using a wrong hash on file", async function () {
           await secrez.init(rootDir);
           await secrez.signup(password, iterations);
           let conf = JSON.parse(
-            await fs.readFile(secrez.config.keysPath, "utf8")
+            await fs.readFile(secrez.config.keysPathV4, "utf8")
           );
           conf.data.hash = hash23456iterationsNoSalt;
-          await fs.writeFile(secrez.config.keysPath, JSON.stringify(conf));
+          await fs.writeFile(secrez.config.keysPathV4, JSON.stringify(conf));
           try {
             await secrez.signin(password, iterations);
             assert.isFalse(true);
@@ -630,7 +756,7 @@ describe("#Secrez", function () {
       it("should sign a message and verify it", async function () {
         await secrez.init(rootDir);
         await secrez.signup(password, iterations);
-        assert.isTrue(await fs.pathExists(secrez.config.keysPath));
+        assert.isTrue(await fs.pathExists(secrez.config.keysPathV4));
         masterKeyHash = secrez.masterKeyHash;
         secrez.signout();
         assert.isUndefined(secrez.masterKeyHash);
@@ -652,7 +778,7 @@ describe("#Secrez", function () {
       it("should sign a message and verify it", async function () {
         await secrez.init(rootDir);
         await secrez.signup(password, iterations);
-        assert.isTrue(await fs.pathExists(secrez.config.keysPath));
+        assert.isTrue(await fs.pathExists(secrez.config.keysPathV4));
         masterKeyHash = secrez.masterKeyHash;
         secrez.signout();
         assert.isUndefined(secrez.masterKeyHash);

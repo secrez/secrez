@@ -100,6 +100,28 @@ class Crypto {
     return crypto.pbkdf2Sync(key, salt, iterations, size, digest);
   }
 
+  /**
+   * Memory-hard password KDF. `salt` is the public random salt.
+   * Options N, r, p are the public cost parameters stored with the ciphertext.
+   */
+  static scryptKey(password, salt, options = {}) {
+    const N = options.N;
+    const r = options.r;
+    const p = options.p;
+    const keyLen = options.keyLen || 32;
+    if (!Number.isInteger(N) || N < 2 || (N & (N - 1)) !== 0) {
+      throw new Error("scrypt N must be a power of two");
+    }
+    if (!Number.isInteger(r) || r < 1 || !Number.isInteger(p) || p < 1) {
+      throw new Error("Invalid scrypt parameters");
+    }
+    const pass = Buffer.isBuffer(password) ? password : Buffer.from(password);
+    const saltBuf = Buffer.isBuffer(salt) ? salt : Buffer.from(salt);
+    // OpenSSL rejects a maxmem equal to the raw scrypt buffer, so keep headroom.
+    const maxmem = Math.max(32 * 1024 * 1024, 2 * 128 * N * r);
+    return crypto.scryptSync(pass, saltBuf, keyLen, { N, r, p, maxmem });
+  }
+
   static b58Hash(data, size) {
     if (!Buffer.isBuffer(data)) {
       data = Buffer.from(data);

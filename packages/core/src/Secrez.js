@@ -1,10 +1,12 @@
 const { homedir } = require("os");
+const path = require("path");
 const fs = require("fs-extra");
 const _ = require("lodash");
 const Crypto = require("@secrez/crypto");
 const ConfigUtils = require("./config/ConfigUtils");
 const VaultPermissions = require("./config/VaultPermissions");
 const Entry = require("./Entry");
+const { accountScryptParams } = require("./accountKdf");
 
 const { DO_NOT_VERIFY, URL_SAFE } = require("./config/booleans");
 
@@ -37,39 +39,115 @@ module.exports = function () {
       );
     }
 
-    async signup(password, iterations) {
+    async hasAccount() {
+      if (!this.config || !this.config.keysPath) {
+        return false;
+      }
+      return (
+        (await fs.pathExists(this.config.keysPathV4)) ||
+        (await fs.pathExists(this.config.keysPath))
+      );
+    }
+
+    freshScryptKdf() {
+      const params = accountScryptParams();
+      return {
+        name: params.name,
+        salt: Crypto.bs64.encode(Crypto.randomBytes(16)),
+        N: params.N,
+        r: params.r,
+        p: params.p,
+        keyLen: params.keyLen,
+      };
+    }
+
+    async signup(password) {
       if (!this.config || !this.config.keysPath) {
         throw new Error("Secrez not initiated");
       }
-      if (!(await fs.pathExists(this.config.keysPath))) {
-        let id = Crypto.b64Hash(Crypto.generateKey());
-        _secrez = new _Secrez(this);
+      if (await this.hasAccount()) {
+        throw new Error(
+          "An account already exists. Please, sign in or chose a different container directory"
+        );
+      }
+      const kdf = this.freshScryptKdf();
+      _secrez = new _Secrez(this);
+      await _secrez.initV4(password, kdf);
+      await this.persistNewAccount(kdf);
+    }
 
-        await _secrez.init(password, iterations);
+    // Version 3 signup, kept so a vault can be opened and migrated.
+    // New accounts use signup(), which writes version 4.
+    async signupV3(password, iterations) {
+      if (!this.config || !this.config.keysPath) {
+        throw new Error("Secrez not initiated");
+      }
+      if (await this.hasAccount()) {
+        throw new Error(
+          "An account already exists. Please, sign in or chose a different container directory"
+        );
+      }
+      _secrez = new _Secrez(this);
+      await _secrez.init(password, iterations);
+      const id = Crypto.b64Hash(Crypto.generateKey());
+      const { sign, box, key, hash } = await _secrez.signup();
+      this.masterKeyHash = hash;
+      this.keyMigrated = false;
+      const data = {
+        id,
+        sign,
+        box,
+        key,
+        hash,
+        when: _secrez.encrypt(Date.now().toString()),
+        version: 3,
+      };
+      _secrez.setConf(
+        await this.signAndSave(data, this.config.keysPath),
+        DO_NOT_VERIFY
+      );
+    }
 
-        let { sign, box, key, hash } = await _secrez.signup();
-        this.masterKeyHash = hash;
-
-        const data = {
+    async persistNewAccount(kdf, extras = {}) {
+      const id = Crypto.b64Hash(Crypto.generateKey());
+      const { sign, box, key, hash } = await _secrez.signup();
+      sign.alg = "ed25519";
+      box.alg = "x25519";
+      this.masterKeyHash = hash;
+      this.keyMigrated = false;
+      const data = Object.assign(
+        {
           id,
           sign,
           box,
           key,
           hash,
           when: _secrez.encrypt(Date.now().toString()),
-          version: this.config.VERSION,
-        };
-        _secrez.setConf(await this.signAndSave(data), DO_NOT_VERIFY);
-      } else {
-        throw new Error(
-          "An account already exists. Please, sign in or chose a different container directory"
-        );
-      }
+          version: 4,
+          kdf,
+          cipher: "xsalsa20-poly1305",
+        },
+        extras
+      );
+      _secrez.setConf(
+        await this.signAndSave(data, this.config.keysPathV4),
+        DO_NOT_VERIFY
+      );
     }
 
     async signin(password, iterations) {
       if (!this.config || !this.config.keysPath) {
         throw new Error("Secrez not initiated");
+      }
+      this.keyMigrated = false;
+      if (await fs.pathExists(this.config.keysPathV4)) {
+        const conf = JSON.parse(
+          await fs.readFile(this.config.keysPathV4, "utf8")
+        );
+        return this.signinWithConf(conf, password, { version: 4 });
+      }
+      if (!(await fs.pathExists(this.config.keysPath))) {
+        throw new Error("Account not set yet");
       }
       if (!iterations) {
         const env = await ConfigUtils.getEnv(this.config);
@@ -79,29 +157,76 @@ module.exports = function () {
         throw new Error("Iterations is missed");
       }
       iterations = parseInt(iterations);
-      const conf = await this.readConf();
+      const conf = JSON.parse(await fs.readFile(this.config.keysPath, "utf8"));
+      await this.signinWithConf(conf, password, {
+        version: 3,
+        iterations,
+      });
+      await this.migrateToV4();
+      return 0;
+    }
+
+    async signinWithConf(conf, password, options) {
       const data = conf.data;
       _secrez = new _Secrez(this);
-      await _secrez.init(password, iterations);
+      if (options.version === 4) {
+        await _secrez.initV4(password, data.kdf);
+      } else {
+        await _secrez.init(password, options.iterations);
+      }
       /* istanbul ignore if  */
       if (!data.key) {
         throw new Error("No valid data found");
       }
-      let masterKeyHash = await _secrez.signin(data);
+      const masterKeyHash = await _secrez.signin(data);
       this.setMasterKeyHash(conf, masterKeyHash);
       return 0;
+    }
+
+    async migrateToV4() {
+      const previous = _secrez.conf.data;
+      const password = _secrez.currentPassword();
+      const masterKey = _secrez.currentMasterKey();
+      const kdf = this.freshScryptKdf();
+      await _secrez.initV4(password, kdf);
+      const sign = Object.assign({}, previous.sign, { alg: "ed25519" });
+      const box = Object.assign({}, previous.box, { alg: "x25519" });
+      const data = {
+        id: previous.id,
+        sign,
+        box,
+        key: _secrez.preEncrypt(masterKey),
+        hash: previous.hash,
+        when: previous.when,
+        version: 4,
+        migratedFrom: 3,
+        kdf,
+        cipher: "xsalsa20-poly1305",
+      };
+      _secrez.setConf(
+        await this.signAndSave(data, this.config.keysPathV4),
+        DO_NOT_VERIFY
+      );
+      this.keyMigrated = true;
     }
 
     async derivePassword(password, iterations) {
       return await _Secrez.derivePassword(password, iterations);
     }
 
-    async signAndSave(data) {
-      const conf = _secrez.signData(data);
-      await VaultPermissions.writeFile(
-        this.config.keysPath,
-        JSON.stringify(conf)
+    async writeKeyFile(filePath, conf) {
+      const tmp = path.join(
+        this.config.tmpPath,
+        `${path.basename(filePath)}.tmp`
       );
+      await VaultPermissions.writeFile(tmp, JSON.stringify(conf));
+      await fs.move(tmp, filePath, { overwrite: true });
+      await fs.chmod(filePath, VaultPermissions.fileMode);
+    }
+
+    async signAndSave(data, filePath = this.config.keysPath) {
+      const conf = _secrez.signData(data);
+      await this.writeKeyFile(filePath, conf);
       return conf;
     }
 
@@ -127,8 +252,11 @@ module.exports = function () {
       if (!this.config || !this.config.keysPath) {
         throw new Error("Secrez not initiated");
       }
-      if (await fs.pathExists(this.config.keysPath)) {
-        return JSON.parse(await fs.readFile(this.config.keysPath, "utf8"));
+      const filePath = (await fs.pathExists(this.config.keysPathV4))
+        ? this.config.keysPathV4
+        : this.config.keysPath;
+      if (await fs.pathExists(filePath)) {
+        return JSON.parse(await fs.readFile(filePath, "utf8"));
       } else {
         throw new Error("Account not set yet");
       }
@@ -136,7 +264,9 @@ module.exports = function () {
 
     async upgradeAccount(password, iterations) {
       let data = await _secrez.changePassword(password, iterations);
-      _secrez.setConf(await this.signAndSave(data), DO_NOT_VERIFY);
+      const filePath =
+        data.version === 4 ? this.config.keysPathV4 : this.config.keysPath;
+      _secrez.setConf(await this.signAndSave(data, filePath), DO_NOT_VERIFY);
     }
 
     async verifyPassword(password) {

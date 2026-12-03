@@ -33,7 +33,7 @@ importers:
   packages/core:
     dependencies:
       '@secrez/crypto':
-        specifier: workspace:~1.1.1
+        specifier: workspace:~1.2.0
         version: link:../crypto
       '@secrez/utils':
         specifier: workspace:~1.1.2
@@ -126,10 +126,10 @@ importers:
   packages/fs:
     dependencies:
       '@secrez/core':
-        specifier: workspace:~1.1.1
+        specifier: workspace:~2.0.0
         version: link:../core
       '@secrez/crypto':
-        specifier: workspace:~1.1.1
+        specifier: workspace:~1.2.0
         version: link:../crypto
       '@secrez/utils':
         specifier: workspace:~1.1.2
@@ -182,10 +182,10 @@ importers:
   packages/secrez:
     dependencies:
       '@secrez/core':
-        specifier: workspace:~1.1.1
+        specifier: workspace:~2.0.0
         version: link:../core
       '@secrez/crypto':
-        specifier: workspace:~1.1.1
+        specifier: workspace:~1.2.0
         version: link:../crypto
       '@secrez/eth':
         specifier: workspace:~0.0.7

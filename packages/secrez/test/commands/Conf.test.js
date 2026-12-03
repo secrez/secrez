@@ -3,7 +3,6 @@ const assert = chai.assert;
 const stdout = require("test-console").stdout;
 const fs = require("fs-extra");
 const path = require("path");
-const { ConfigUtils } = require("@secrez/core");
 const MainPrompt = require("../../src/prompts/MainPromptMock");
 const { assertConsole, decolorize } = require("@secrez/test-helpers");
 
@@ -42,7 +41,7 @@ describe("#Conf", function () {
     inspect = stdout.inspect();
     await C.conf.exec({ show: true });
     inspect.restore();
-    assertConsole(inspect, ["Container:", "Number of iterations"], true);
+    assertConsole(inspect, ["Container:", "KDF:"], true);
   });
 
   it("should fail without parameters", async function () {
@@ -60,30 +59,19 @@ describe("#Conf", function () {
     assertConsole(inspect, "not allowed", true);
   });
 
-  it("should change the number of iterations when confirmed", async function () {
+  it("should refuse to change the iteration count of a version 4 key", async function () {
     C.conf.checkGitConflictsBeforeOperation = async () => true;
-    C.conf.useConfirm = async () => true;
-    C.conf.useInput = async (opts) => {
-      if (opts.message.includes("new number")) {
-        return "50000";
-      }
-    };
-    await prompt.secrez.saveIterations(iterations);
-
     inspect = stdout.inspect();
     await C.conf.exec({ newIterationsNumber: true });
     inspect.restore();
-    assertConsole(inspect, "successfully changed", true);
-
-    const env = await ConfigUtils.getEnv(prompt.secrez.config);
-    assert.equal(env.iterations, 50000);
+    assertConsole(inspect, "does not use an iteration count", true);
   });
 
   it("should cancel upgrade when not confirmed", async function () {
     C.conf.checkGitConflictsBeforeOperation = async () => true;
     C.conf.useConfirm = async () => false;
     inspect = stdout.inspect();
-    await C.conf.exec({ newIterationsNumber: true });
+    await C.conf.exec({ newPassword: true });
     inspect.restore();
     assertConsole(inspect, "Operation canceled");
   });

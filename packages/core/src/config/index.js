@@ -23,7 +23,7 @@ const config = {
 
   secrez: {},
 
-  VERSION: 3,
+  VERSION: 4,
 };
 
 module.exports = config;

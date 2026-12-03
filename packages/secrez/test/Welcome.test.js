@@ -36,55 +36,6 @@ describe("#Welcome", function () {
     Welcome.prompts = null;
   });
 
-  describe("#confirmLowIterations", function () {
-    it("should accept iteration counts at or above the warning threshold", async function () {
-      assert.isTrue(
-        await Welcome.confirmLowIterations(
-          Welcome.LOW_ITERATIONS_WARNING_THRESHOLD
-        )
-      );
-      assert.isTrue(await Welcome.confirmLowIterations(500000));
-    });
-
-    it("should show a warning when iterations are below the threshold", async function () {
-      Welcome.prompts = { ask: async () => ({ proceed: true }) };
-
-      const inspect = stdout.inspect();
-      await Welcome.confirmLowIterations(50000);
-      inspect.restore();
-
-      assertConsole(
-        inspect,
-        ["Warning: you chose fewer than 100,000 iterations."],
-        true
-      );
-    });
-
-    it("should prompt for confirmation when iterations are below the threshold", async function () {
-      let prompted = false;
-      Welcome.prompts = {
-        ask: async () => {
-          prompted = true;
-          return { proceed: true };
-        },
-      };
-
-      const inspect = stdout.inspect();
-      assert.isTrue(await Welcome.confirmLowIterations(50000));
-      inspect.restore();
-
-      assert.isTrue(prompted);
-    });
-
-    it("should return false when the user declines the low-iteration warning", async function () {
-      Welcome.prompts = { ask: async () => ({ proceed: false }) };
-
-      const inspect = stdout.inspect();
-      assert.isFalse(await Welcome.confirmLowIterations(1000));
-      inspect.restore();
-    });
-  });
-
   describe("#getIterations", function () {
     it("should read iterations from env.json when present", async function () {
       await ConfigUtils.putEnv(secrez.config, { iterations: 99999 });
@@ -199,6 +150,21 @@ describe("#Welcome", function () {
       inspect.restore();
       assert.equal(attempts, 2);
       assertConsole(inspect, "do not match", true);
+      assert.isOk(secrez.getPublicKey());
+    });
+  });
+
+  describe("#start version 3 upgrade", function () {
+    it("should upgrade a version 3 vault and say to commit the new key", async function () {
+      await secrez.signupV3(password, iterations);
+      secrez.signout();
+      Welcome.prompts = { ask: async () => ({ password }) };
+      const inspect = stdout.inspect();
+      await Welcome.start(secrez, { iterations });
+      inspect.restore();
+      assertConsole(inspect, "version 4", true);
+      assert.isTrue(await fs.pathExists(secrez.config.keysPath));
+      assert.isTrue(await fs.pathExists(secrez.config.keysPathV4));
       assert.isOk(secrez.getPublicKey());
     });
   });
