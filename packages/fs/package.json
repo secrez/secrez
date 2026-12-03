@@ -12,7 +12,7 @@
     "posttest": "nyc check-coverage --statements 80 --branches 65 --functions 80 --lines 80"
   },
   "dependencies": {
-    "@secrez/core": "workspace:~2.0.0",
+    "@secrez/core": "workspace:~2.0.1",
     "@secrez/crypto": "workspace:~1.2.0",
     "@secrez/utils": "workspace:~1.1.2",
     "command-line-args": "^5.2.1",
