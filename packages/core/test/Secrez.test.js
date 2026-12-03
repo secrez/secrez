@@ -176,6 +176,133 @@ describe("#Secrez", function () {
         assert.equal(secrez.decryptData(encrypted), "some secret");
       });
 
+      it("should open the account with a one-time code and delete that file", async function () {
+        await secrez.init(rootDir);
+        await secrez.signup(password);
+        const encrypted = secrez.encryptData("otp secret");
+        const hash = secrez.masterKeyHash;
+        const codes = await secrez.createOtps(2);
+        assert.equal(codes.length, 2);
+        assert.match(codes[0], /^[A-HJKMNP-Z]{10}$/);
+        const files = await secrez.listOtpFiles();
+        assert.equal(files.length, 2);
+        const raw = await fs.readFile(files[0], "utf8");
+        assert.notInclude(raw, codes[0]);
+        assert.notInclude(raw, codes[1]);
+        const stat = await fs.stat(files[0]);
+        assert.equal(stat.mode & 0o777, 0o600);
+        assert.sameMembers(await secrez.listOtps(), codes);
+        secrez.signout();
+        try {
+          await secrez.signinWithOtp("");
+          assert.fail("an empty code should be rejected");
+        } catch (e) {
+          assert.equal(e.message, "Wrong code");
+        }
+        try {
+          await secrez.signinWithOtp("nope");
+          assert.fail("wrong code should be rejected");
+        } catch (e) {
+          assert.equal(e.message, "Wrong code");
+        }
+        assert.equal((await secrez.listOtpFiles()).length, 2);
+        const badFile = path.join(secrez.config.otpPath, "000-bad.json");
+        await fs.writeFile(badFile, "{");
+        await secrez.signinWithOtp(codes[0].toLowerCase());
+        assert.equal(secrez.masterKeyHash, hash);
+        assert.equal(secrez.decryptData(encrypted), "otp secret");
+        assert.isTrue(await fs.pathExists(badFile));
+        await fs.remove(badFile);
+        assert.deepEqual(await secrez.listOtps(), [codes[1]]);
+        secrez.signout();
+        try {
+          await secrez.signinWithOtp(codes[0]);
+          assert.fail("a used code should be rejected");
+        } catch (e) {
+          assert.equal(e.message, "Wrong code");
+        }
+        await secrez.signinWithOtp(codes[1]);
+        secrez.signout();
+        try {
+          await secrez.signinWithOtp(codes[1]);
+          assert.fail("no codes should be left");
+        } catch (e) {
+          assert.equal(e.message, "No one-time codes are available");
+        }
+      });
+
+      it("should reject a one-time code that unwraps a different key", async function () {
+        await secrez.init(rootDir);
+        await secrez.signup(password);
+        const [code] = await secrez.createOtps(1);
+        const [file] = await secrez.listOtpFiles();
+        const envelope = JSON.parse(await fs.readFile(file, "utf8"));
+        const derived = Crypto.bs64.encode(
+          Crypto.scryptKey(code, Crypto.bs64.decode(envelope.kdf.salt), {
+            N: envelope.kdf.N,
+            r: envelope.kdf.r,
+            p: envelope.kdf.p,
+            keyLen: envelope.kdf.keyLen,
+          })
+        );
+        envelope.key = Crypto.encrypt(Crypto.generateKey(), derived);
+        await fs.writeFile(file, JSON.stringify(envelope));
+        secrez.signout();
+        try {
+          await secrez.signinWithOtp(code);
+          assert.fail("a mismatched key should be rejected");
+        } catch (e) {
+          assert.equal(e.message, "Wrong code");
+        }
+        assert.isTrue(await fs.pathExists(file));
+        assert.isUndefined(secrez.masterKeyHash);
+      });
+
+      it("should refuse an out of range one-time code count", async function () {
+        const bare = new Secrez();
+        assert.deepEqual(await bare.listOtpFiles(), []);
+        try {
+          await bare.signinWithOtp("WR3TXXLR");
+          assert.fail("not initiated");
+        } catch (e) {
+          assert.equal(e.message, "Secrez not initiated");
+        }
+        await secrez.init(rootDir);
+        assert.deepEqual(await secrez.listOtpFiles(), []);
+        await secrez.signup(password);
+        try {
+          await secrez.createOtps(0);
+          assert.fail("zero codes");
+        } catch (e) {
+          assert.match(e.message, /from 1 to 20/);
+        }
+        try {
+          await secrez.createOtps(21);
+          assert.fail("too many codes");
+        } catch (e) {
+          assert.match(e.message, /from 1 to 20/);
+        }
+        secrez.signout();
+        try {
+          await secrez.createOtps(1);
+          assert.fail("signed out");
+        } catch (e) {
+          assert.equal(e.message, "User not logged");
+        }
+      });
+
+      it("should refuse a one-time code before the key is version 4", async function () {
+        await secrez.init(rootDir);
+        await secrez.signupV3(password, iterations);
+        secrez.signout();
+        try {
+          await secrez.signinWithOtp("WR3TXXLR");
+          assert.fail("version 3");
+        } catch (e) {
+          assert.match(e.message, /version 4/);
+        }
+      });
+
       it("should accept a password in either unicode form", async function () {
         await secrez.init(rootDir);
         const composed = "caf\u00e9";

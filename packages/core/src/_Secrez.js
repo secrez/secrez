@@ -6,6 +6,7 @@ const { RETURN_UINT8_ARRAY } = require("./config/booleans");
 const Crypto = require("@secrez/crypto");
 const bs64 = Crypto.bs64;
 const { newAccountKdf } = require("./accountKdf");
+const { generateOtpCode } = require("./otpCode");
 
 function zeroSensitive(value) {
   if (!value) {
@@ -89,6 +90,62 @@ module.exports = function () {
         kdf,
         cipher: "xsalsa20-poly1305",
       });
+    }
+
+    static normalizeOtpCode(code) {
+      if (typeof code !== "string" || code.length === 0) {
+        throw new Error("Not a valid string");
+      }
+      return code.normalize("NFKC").toUpperCase();
+    }
+
+    // The master key is read here and never returned. The caller gets the
+    // code to show once, and the envelope to store.
+    createOtp() {
+      const code = generateOtpCode((size) => Crypto.randomBytes(size));
+      const kdf = newAccountKdf();
+      const derived = _Secrez.derivePasswordV4(code, kdf);
+      return {
+        code,
+        envelope: {
+          kdf,
+          key: Crypto.encrypt(__.masterKey, derived),
+          code: Crypto.encrypt(code, __.masterKey),
+        },
+      };
+    }
+
+    readOtpCode(envelope) {
+      return Crypto.decrypt(envelope.code, __.masterKey);
+    }
+
+    // Returns true only after the unwrapped key matches the account and the
+    // session secrets have been installed. A miss leaves the closure untouched.
+    openWithOtp(code, envelope, data) {
+      let masterKey;
+      try {
+        const derived = _Secrez.derivePasswordV4(
+          _Secrez.normalizeOtpCode(code),
+          envelope.kdf
+        );
+        masterKey = Crypto.decrypt(envelope.key, derived);
+      } catch (e) {
+        return false;
+      }
+      if (!utils.secureCompare(Crypto.b64Hash(masterKey), data.hash)) {
+        return false;
+      }
+      __.masterKey = masterKey;
+      __.encryptedMasterKey = data.key;
+      __.masterKeyArray = Crypto.bs64.decode(__.masterKey);
+      __.masterKeyHash = data.hash;
+      __.boxPublicKey = Crypto.bs64.decode(data.box.secretKey);
+      __.boxPrivateKey = __.decrypt(data.box.secretKey, RETURN_UINT8_ARRAY);
+      __.signPublicKey = Crypto.bs64.decode(data.sign.secretKey);
+      __.signPrivateKey = __.decrypt(data.sign.secretKey, RETURN_UINT8_ARRAY);
+      __.encryptedBoxPrivateKey = data.box.secretKey;
+      __.encryptedSignPrivateKey = data.sign.secretKey;
+      return true;
     }
 
     preEncrypt(data) {
