@@ -4,7 +4,7 @@ const fs = require("fs-extra");
 const path = require("path");
 
 let changes;
-const publishCommands = [];
+const toPublish = [];
 
 let gitDiff = execSync("git diff --name-only").toString().split("\n");
 
@@ -22,10 +22,10 @@ function checkIfMustBePublished(dir) {
   if (currVersion == null || version !== currVersion) {
     const note = currVersion == null ? " (not on npm yet)" : "";
     console.log(`📦 MUST PUBLISH ${name} v${version}${note}`);
-    const publishCommand = `(cd packages/${dir} && pnpm publish ${
-      /beta/.test(version) ? "--tag beta" : ""
-    })`;
-    publishCommands.push(publishCommand);
+    toPublish.push({
+      dir,
+      beta: /beta/.test(version),
+    });
     changes = true;
   }
 }
@@ -48,17 +48,29 @@ if (!changes) {
   const tmpPath = path.resolve(__dirname, "../tmp");
   fs.ensureDirSync(tmpPath);
   const scriptPath = path.resolve(tmpPath, "publish-packages.sh");
+  const publishLines = toPublish.map((item, index) => {
+    const dir = index === 0 ? `packages/${item.dir}` : `../${item.dir}`;
+    const tag = item.beta ? " --tag beta" : "";
+    return `cd ${dir} && pnpm publish${tag}`;
+  });
   const scriptContent = `#!/bin/bash
 
-# Auto-generated publish script for Secrez packages
-# This script will publish packages that need to be updated
-# You'll be prompted for 2FA for each package
+# Auto-generated publish script for Secrez packages.
+# Login and publish stay in this shell so npm can open the browser for FIDO2.
 
 set -e
 
+cd "$(dirname "$0")/.."
+
+if ! npm whoami >/dev/null 2>&1; then
+  echo "You are not logged in to npm. Starting login..."
+  npm login
+fi
+
+echo "Logged in as $(npm whoami)"
 echo "🚀 Starting package publishing..."
 
-${publishCommands.join("\n\n")}
+${publishLines.join("\n")}
 
 echo "✅ All packages published successfully!"
 `;
@@ -73,6 +85,6 @@ echo "✅ All packages published successfully!"
 📋 To publish all packages, run:
    ${scriptPath}
 
-⚠️  Note: You'll be prompted for 2FA authentication for each package.
+⚠️  Run it in this terminal. npm may ask to confirm in the browser.
 `);
 }
