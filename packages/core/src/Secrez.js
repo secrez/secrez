@@ -178,6 +178,85 @@ module.exports = function () {
       this.keyMigrated = true;
     }
 
+    async listOtpFiles() {
+      if (!this.config || !this.config.otpPath) {
+        return [];
+      }
+      if (!(await fs.pathExists(this.config.otpPath))) {
+        return [];
+      }
+      const names = await fs.readdir(this.config.otpPath);
+      return names
+        .filter((name) => name.endsWith(".json"))
+        .sort()
+        .map((name) => path.join(this.config.otpPath, name));
+    }
+
+    async createOtps(count) {
+      this.assertLoggedIn();
+      if (!Number.isInteger(count) || count < 1 || count > 20) {
+        throw new Error("The number of one-time codes must be from 1 to 20");
+      }
+      await VaultPermissions.ensureDir(this.config.otpPath);
+      const codes = [];
+      for (let i = 0; i < count; i++) {
+        const created = _secrez.createOtp();
+        const name = `${Crypto.uint8ArrayToHex(Crypto.randomBytes(12))}.json`;
+        await this.writeKeyFile(
+          path.join(this.config.otpPath, name),
+          created.envelope
+        );
+        codes.push(created.code);
+      }
+      return codes;
+    }
+
+    async listOtps() {
+      this.assertLoggedIn();
+      const codes = [];
+      for (const file of await this.listOtpFiles()) {
+        const envelope = JSON.parse(await fs.readFile(file, "utf8"));
+        codes.push(_secrez.readOtpCode(envelope));
+      }
+      return codes;
+    }
+
+    async signinWithOtp(code) {
+      if (!this.config || !this.config.keysPath) {
+        throw new Error("Secrez not initiated");
+      }
+      if (!(await fs.pathExists(this.config.keysPathV4))) {
+        throw new Error("A one-time code needs a version 4 key");
+      }
+      const files = await this.listOtpFiles();
+      if (!files.length) {
+        throw new Error("No one-time codes are available");
+      }
+      const conf = JSON.parse(
+        await fs.readFile(this.config.keysPathV4, "utf8")
+      );
+      _secrez = new _Secrez(this);
+      let matched = null;
+      for (const file of files) {
+        let envelope;
+        try {
+          envelope = JSON.parse(await fs.readFile(file, "utf8"));
+        } catch (e) {
+          continue;
+        }
+        if (_secrez.openWithOtp(code, envelope, conf.data)) {
+          matched = file;
+          break;
+        }
+      }
+      if (!matched) {
+        throw new Error("Wrong code");
+      }
+      this.setMasterKeyHash(conf, conf.data.hash);
+      await fs.remove(matched);
+      return 0;
+    }
+
     async derivePassword(password, iterations) {
       return await _Secrez.derivePassword(password, iterations);
     }

@@ -89,9 +89,52 @@ Thanks.`);
     }
   }
 
+  async chooseSignIn() {
+    if (this.legacyLogin) {
+      return "password";
+    }
+    const files = await this.secrez.listOtpFiles();
+    if (!files.length) {
+      return "password";
+    }
+    let { method } = await this.ensurePrompts().ask([
+      {
+        name: "method",
+        type: "list",
+        message: "Sign in with:",
+        choices: ["Master password", "One-time code"],
+      },
+    ]);
+    return method === "One-time code" ? "otp" : "password";
+  }
+
   async login() {
     for (;;) {
       try {
+        const method = await this.chooseSignIn();
+        if (method === "otp") {
+          let { code } = await this.ensurePrompts().ask([
+            {
+              name: "code",
+              type: "password",
+              message: "Enter your one-time code:",
+              validate: (value) => {
+                if (value.length) {
+                  return true;
+                } else {
+                  return "Please enter your one-time code.";
+                }
+              },
+            },
+          ]);
+          try {
+            await this.secrez.signinWithOtp(code);
+            return 0;
+          } catch (e) {
+            Logger.red(`${e.message}.Try again or Ctrl - C to exit.`);
+          }
+          continue;
+        }
         let { password } = await this.ensurePrompts().ask([
           {
             name: "password",

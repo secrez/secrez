@@ -123,6 +123,60 @@ describe("#Welcome", function () {
     });
   });
 
+  describe("#login with a one-time code", function () {
+    it("should ask for a code, open the account and delete the file", async function () {
+      Welcome.legacyLogin = false;
+      await secrez.signup(password);
+      const [code] = await secrez.createOtps(1);
+      const [file] = await secrez.listOtpFiles();
+      secrez.signout();
+      let step = 0;
+      Welcome.prompts = {
+        ask: async () => {
+          step++;
+          if (step === 1) {
+            return { method: "One-time code" };
+          }
+          if (step === 2) {
+            return { code: "wrong" };
+          }
+          if (step === 3) {
+            return { method: "One-time code" };
+          }
+          return { code };
+        },
+      };
+      const inspect = stdout.inspect();
+      await Welcome.login();
+      inspect.restore();
+      assertConsole(inspect, "Wrong code", true);
+      assert.equal(step, 4);
+      assert.isOk(secrez.getPublicKey());
+      assert.isFalse(await fs.pathExists(file));
+    });
+
+    it("should still accept the master password when codes exist", async function () {
+      Welcome.legacyLogin = false;
+      await secrez.signup(password);
+      await secrez.createOtps(1);
+      secrez.signout();
+      let step = 0;
+      Welcome.prompts = {
+        ask: async () => {
+          step++;
+          if (step === 1) {
+            return { method: "Master password" };
+          }
+          return { password };
+        },
+      };
+      await Welcome.login();
+      assert.equal(step, 2);
+      assert.isOk(secrez.getPublicKey());
+      assert.equal((await secrez.listOtpFiles()).length, 1);
+    });
+  });
+
   describe("#signup", function () {
     it("should create an account when passwords match", async function () {
       Welcome.iterations = 500000;

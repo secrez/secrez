@@ -24,7 +24,17 @@ class Conf extends require("../Command") {
         type: Boolean,
       },
       {
-        name: "new-iterations-number",
+        name: "otp",
+        type: Boolean,
+      },
+      {
+        name: "number",
+        alias: "n",
+        type: Number,
+      },
+      {
+        name: "list",
+        alias: "l",
         type: Boolean,
       },
     ];
@@ -33,15 +43,13 @@ class Conf extends require("../Command") {
   help() {
     return {
       description: [
-        "Shows the configuration and changes the master password. Iteration changes apply only to a version 3 key.",
+        "Shows the configuration, changes the master password, and manages one-time codes.",
       ],
       examples: [
         ["conf -s", "shows the general settings"],
         ["conf --new-password", "changes your password"],
-        [
-          "conf --new-iterations-number",
-          "changes the iteration count of a version 3 key",
-        ],
+        ["conf --otp -n 8", "creates 8 one-time codes of 10 letters each"],
+        ["conf --otp -l", "lists the one-time codes that have not been used"],
       ],
     };
   }
@@ -79,113 +87,97 @@ class Conf extends require("../Command") {
     );
   }
 
-  async upgradeAccount(options) {
-    let pw = options.newPassword;
-    let it = options.newIterationsNumber;
-    if (pw && it) {
-      throw new Error(
-        "Changing password and number of iterations in the same operation not allowed"
-      );
-    }
-    if (it && this.secrez.getConf().data.version === 4) {
-      throw new Error(
-        "A version 4 key does not use an iteration count. Change the password instead."
-      );
-    }
-    let message =
-      "Are you sure you want to upgrade your " +
-      (pw ? "password" : "number of iterations") +
-      "?";
+  async upgradeAccount() {
+    let message = "Are you sure you want to upgrade your password?";
     let yes = await this.useConfirm({
       message,
       default: false,
     });
     if (yes) {
-      if (pw) {
-        let oldPassword = await this.useInput({
-          message: "Type your existing password",
+      let oldPassword = await this.useInput({
+        message: "Type your existing password",
+        type: "password",
+      });
+      if (oldPassword) {
+        if (!(await this.secrez.verifyPassword(oldPassword))) {
+          throw new Error("Wrong password. Try again");
+        }
+        let newPassword = await this.useInput({
+          message: "Type your new password",
           type: "password",
         });
-        if (oldPassword) {
-          if (!(await this.secrez.verifyPassword(oldPassword))) {
-            throw new Error("Wrong password. Try again");
-          }
-          let newPassword = await this.useInput({
-            message: "Type your new password",
+        if (newPassword) {
+          let password = await this.useInput({
+            message: "Retype your password",
             type: "password",
+            name: "password",
+            validate: (value, exitCode) => {
+              if (value === newPassword) {
+                return true;
+              } else {
+                return chalk.red(
+                  `The two passwords do not match. Try again or cancel typing ${chalk.bold(
+                    exitCode
+                  )}`
+                );
+              }
+            },
           });
-          if (newPassword) {
-            let password = await this.useInput({
-              message: "Retype your password",
-              type: "password",
-              name: "password",
-              validate: (value, exitCode) => {
-                if (value === newPassword) {
-                  return true;
-                } else {
-                  return chalk.red(
-                    `The two passwords do not match. Try again or cancel typing ${chalk.bold(
-                      exitCode
-                    )}`
-                  );
-                }
-              },
-            });
-            if (password) {
-              await this.secrez.upgradeAccount(password);
-              await this.saveAndOverwrite(
-                "main:/.NEW_PASSWORD",
-                "password",
-                password,
-                "the new password"
-              );
-              this.Logger.reset(
-                'In case you have doubts about it, please, "cat" the file and take a look before exiting.'
-              );
-              return;
-            }
+          if (password) {
+            await this.secrez.upgradeAccount(password);
+            await this.saveAndOverwrite(
+              "main:/.NEW_PASSWORD",
+              "password",
+              password,
+              "the new password"
+            );
+            this.Logger.reset(
+              'In case you have doubts about it, please, "cat" the file and take a look before exiting.'
+            );
+            return;
           }
-        }
-      } else if (it) {
-        let iterations = await this.useInput({
-          message: "Type the new number of iterations",
-          name: "password",
-          validate: (value, exitCode) => {
-            if (/^\d+$/.test(value)) {
-              return true;
-            } else {
-              return chalk.red(
-                `Type a valid integer, or cancel typing ${chalk.bold(exitCode)}`
-              );
-            }
-          },
-        });
-        if (iterations) {
-          iterations = parseInt(iterations);
-          if (iterations === 0) {
-            throw new Error("Invalid number");
-          }
-          await this.secrez.upgradeAccount(undefined, iterations);
-          const env = await ConfigUtils.getEnv(this.secrez.config);
-          if (env.iterations) {
-            env.iterations = iterations;
-            await ConfigUtils.putEnv(this.secrez.config, env);
-          }
-          this.Logger.reset(
-            "The number of iterations has been successfully changed."
-          );
-          return;
         }
       }
     }
     this.Logger.grey("Operation canceled");
   }
 
+  async createOtps(count) {
+    const codes = await this.secrez.createOtps(count);
+    this.Logger.reset("One-time codes. Each code works once:");
+    for (const code of codes) {
+      this.Logger.reset(code);
+    }
+  }
+
+  async listOtps() {
+    const codes = await this.secrez.listOtps();
+    if (!codes.length) {
+      this.Logger.grey("No one-time codes are active.");
+      return;
+    }
+    this.Logger.reset("Active one-time codes:");
+    for (const code of codes) {
+      this.Logger.reset(code);
+    }
+  }
+
   async conf(options) {
     if (options.show) {
       await this.showConf(options);
-    } else if (options.newPassword || options.newIterationsNumber) {
-      await this.upgradeAccount(options);
+    } else if (options.newPassword) {
+      await this.upgradeAccount();
+    } else if (options.otp) {
+      if (options.number != null && options.list) {
+        throw new Error("Use either -n or -l");
+      }
+      if (options.list) {
+        await this.listOtps();
+      } else if (options.number != null) {
+        await this.createOtps(options.number);
+      } else {
+        throw new Error('Missing parameters. Run "conf -h" to see examples.');
+      }
     } else {
       throw new Error('Missing parameters. Run "conf -h" to see examples.');
     }
@@ -198,8 +190,7 @@ class Conf extends require("../Command") {
     try {
       this.validate(options);
 
-      // Check for git conflicts before changing password or iterations
-      if (options.newPassword || options.newIterationsNumber) {
+      if (options.newPassword) {
         const shouldProceed = await this.checkGitConflictsBeforeOperation();
         if (!shouldProceed) {
           return;

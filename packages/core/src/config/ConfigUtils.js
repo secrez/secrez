@@ -24,6 +24,7 @@ class ConfigUtils {
     config.keysPathV4 = path.join(config.keysDataPath, "version4.json");
     config.oldKeysPath = path.join(container, "keys.json");
     config.localDataPath = path.join(container, "local");
+    config.otpPath = path.join(config.localDataPath, "otp");
     config.tmpPath = path.join(container, "tmp");
 
     await VaultPermissions.ensureDir(config.dataPath);

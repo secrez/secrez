@@ -44,27 +44,50 @@ describe("#Conf", function () {
     assertConsole(inspect, ["Container:", "KDF:"], true);
   });
 
+  it("should create and list one-time codes", async function () {
+    inspect = stdout.inspect();
+    await C.conf.exec({ otp: true, number: 2 });
+    inspect.restore();
+    const codes = await prompt.secrez.listOtps();
+    assert.equal(codes.length, 2);
+    assert.match(codes[0], /^[A-HJKMNP-Z]{10}$/);
+    let output = inspect.output.map((line) => decolorize(line)).join("\n");
+    assert.include(output, codes[0]);
+    assert.include(output, codes[1]);
+    inspect = stdout.inspect();
+    await C.conf.exec({ otp: true, list: true });
+    inspect.restore();
+    output = inspect.output.map((line) => decolorize(line)).join("\n");
+    assert.include(output, codes[0]);
+    assert.include(output, codes[1]);
+  });
+
+  it("should say when no one-time codes are active", async function () {
+    inspect = stdout.inspect();
+    await C.conf.exec({ otp: true, list: true });
+    inspect.restore();
+    assertConsole(inspect, "No one-time codes are active", true);
+  });
+
+  it("should reject one-time codes without a count or a list", async function () {
+    inspect = stdout.inspect();
+    await C.conf.exec({ otp: true });
+    inspect.restore();
+    assertConsole(inspect, "Missing parameters", true);
+  });
+
+  it("should reject creating and listing one-time codes together", async function () {
+    inspect = stdout.inspect();
+    await C.conf.exec({ otp: true, number: 2, list: true });
+    inspect.restore();
+    assertConsole(inspect, "either -n or -l", true);
+  });
+
   it("should fail without parameters", async function () {
     inspect = stdout.inspect();
     await C.conf.exec({});
     inspect.restore();
     assertConsole(inspect, "Missing parameters", true);
-  });
-
-  it("should reject changing password and iterations together", async function () {
-    C.conf.checkGitConflictsBeforeOperation = async () => true;
-    inspect = stdout.inspect();
-    await C.conf.exec({ newPassword: true, newIterationsNumber: true });
-    inspect.restore();
-    assertConsole(inspect, "not allowed", true);
-  });
-
-  it("should refuse to change the iteration count of a version 4 key", async function () {
-    C.conf.checkGitConflictsBeforeOperation = async () => true;
-    inspect = stdout.inspect();
-    await C.conf.exec({ newIterationsNumber: true });
-    inspect.restore();
-    assertConsole(inspect, "does not use an iteration count", true);
   });
 
   it("should cancel upgrade when not confirmed", async function () {
