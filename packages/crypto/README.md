@@ -41,7 +41,7 @@ API documentation
 ## Test coverage
 
 ```
-  37 passing (239ms)
+  37 passing (230ms)
   2 pending
 
 ----------|---------|----------|---------|---------|-------------------

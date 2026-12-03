@@ -191,7 +191,7 @@ importers:
         specifier: workspace:~0.0.7
         version: link:../eth
       '@secrez/fs':
-        specifier: workspace:~1.2.0
+        specifier: workspace:~1.2.1
         version: link:../fs
       '@secrez/prompt':
         specifier: workspace:~1.0.1
