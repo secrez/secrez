@@ -6,7 +6,7 @@ const Crypto = require("@secrez/crypto");
 const ConfigUtils = require("./config/ConfigUtils");
 const VaultPermissions = require("./config/VaultPermissions");
 const Entry = require("./Entry");
-const { accountScryptParams } = require("./accountKdf");
+const { newAccountKdf } = require("./accountKdf");
 
 const { DO_NOT_VERIFY, URL_SAFE } = require("./config/booleans");
 
@@ -49,18 +49,6 @@ module.exports = function () {
       );
     }
 
-    freshScryptKdf() {
-      const params = accountScryptParams();
-      return {
-        name: params.name,
-        salt: Crypto.bs64.encode(Crypto.randomBytes(16)),
-        N: params.N,
-        r: params.r,
-        p: params.p,
-        keyLen: params.keyLen,
-      };
-    }
-
     async signup(password) {
       if (!this.config || !this.config.keysPath) {
         throw new Error("Secrez not initiated");
@@ -70,7 +58,7 @@ module.exports = function () {
           "An account already exists. Please, sign in or chose a different container directory"
         );
       }
-      const kdf = this.freshScryptKdf();
+      const kdf = newAccountKdf();
       _secrez = new _Secrez(this);
       await _secrez.initV4(password, kdf);
       await this.persistNewAccount(kdf);
@@ -184,29 +172,9 @@ module.exports = function () {
     }
 
     async migrateToV4() {
-      const previous = _secrez.conf.data;
-      const password = _secrez.currentPassword();
-      const masterKey = _secrez.currentMasterKey();
-      const kdf = this.freshScryptKdf();
-      await _secrez.initV4(password, kdf);
-      const sign = Object.assign({}, previous.sign, { alg: "ed25519" });
-      const box = Object.assign({}, previous.box, { alg: "x25519" });
-      const data = {
-        id: previous.id,
-        sign,
-        box,
-        key: _secrez.preEncrypt(masterKey),
-        hash: previous.hash,
-        when: previous.when,
-        version: 4,
-        migratedFrom: 3,
-        kdf,
-        cipher: "xsalsa20-poly1305",
-      };
-      _secrez.setConf(
-        await this.signAndSave(data, this.config.keysPathV4),
-        DO_NOT_VERIFY
-      );
+      const conf = _secrez.migrateToV4();
+      await this.writeKeyFile(this.config.keysPathV4, conf);
+      _secrez.setConf(conf, DO_NOT_VERIFY);
       this.keyMigrated = true;
     }
 

@@ -15,7 +15,21 @@ function accountScryptParams() {
   };
 }
 
+function newAccountKdf() {
+  const Crypto = require("@secrez/crypto");
+  const params = accountScryptParams();
+  return {
+    name: params.name,
+    salt: Crypto.bs64.encode(Crypto.randomBytes(16)),
+    N: params.N,
+    r: params.r,
+    p: params.p,
+    keyLen: params.keyLen,
+  };
+}
+
 module.exports = {
   PROD_N,
   accountScryptParams,
+  newAccountKdf,
 };

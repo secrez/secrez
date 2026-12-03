@@ -5,6 +5,7 @@ const { RETURN_UINT8_ARRAY } = require("./config/booleans");
 
 const Crypto = require("@secrez/crypto");
 const bs64 = Crypto.bs64;
+const { newAccountKdf } = require("./accountKdf");
 
 function zeroSensitive(value) {
   if (!value) {
@@ -65,12 +66,29 @@ module.exports = function () {
       delete __.iterations;
     }
 
-    currentPassword() {
-      return __.password;
-    }
-
-    currentMasterKey() {
-      return __.masterKey;
+    // Rewrap the master key already in this session. The password and the
+    // master key stay in the closure; the caller only receives the signed file.
+    migrateToV4() {
+      const previous = this.conf.data;
+      const kdf = newAccountKdf();
+      __.password = _Secrez.normalizePassword(__.password);
+      __.kdf = kdf;
+      __.derivedPassword = _Secrez.derivePasswordV4(__.password, kdf);
+      delete __.iterations;
+      const sign = Object.assign({}, previous.sign, { alg: "ed25519" });
+      const box = Object.assign({}, previous.box, { alg: "x25519" });
+      return this.signData({
+        id: previous.id,
+        sign,
+        box,
+        key: this.preEncrypt(__.masterKey),
+        hash: previous.hash,
+        when: previous.when,
+        version: 4,
+        migratedFrom: 3,
+        kdf,
+        cipher: "xsalsa20-poly1305",
+      });
     }
 
     preEncrypt(data) {
