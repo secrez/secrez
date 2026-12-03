@@ -2,7 +2,7 @@
 
 **2.2.0-beta.21**
 
-- `conf --otp -n 8` creates up to 20 one-time codes and prints them once. A code is 10 letters, without I, L or O. `conf --otp -l` lists the codes still unused. Each code is a file in `local/otp/` with a random name. The file wraps the account master key with scrypt of the code, and stores the code encrypted with that master key. At launch, if any codes remain, Secrez asks whether to sign in with the master password or a one-time code. A matching code opens the account and deletes that file. A wrong code deletes nothing
+- `conf --otp -n 8` creates exactly 8 one-time codes and prints them once. `-n` is the exact count, from 1 to 20. A code is 10 letters, without I, L or O. `conf --otp -l` lists the codes still unused. Each code is a file in `local/otp/` with a random name. The file wraps the account master key with scrypt of the code, and stores the code encrypted with that master key. At launch, if any codes remain, Secrez asks whether to sign in with the master password or a one-time code. A matching code opens the account and deletes that file. A wrong code deletes nothing
 
 **2.2.0-beta.20**
 

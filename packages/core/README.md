@@ -41,7 +41,7 @@ API documentation
 ## Test coverage
 
 ```
-  78 passing (485ms)
+  78 passing (471ms)
 
 ----------------------|---------|----------|---------|---------|----------------------
 File                  | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s    
