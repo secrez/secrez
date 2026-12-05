@@ -1,5 +1,7 @@
 const chalk = require("chalk");
 const fs = require("fs-extra");
+const { execAsync } = require("@secrez/utils");
+const { GitConflictChecker } = require("@secrez/fs");
 const Logger = require("./utils/Logger");
 const Prompt = require("./prompts/Prompt");
 
@@ -49,6 +51,7 @@ Thanks.`);
     const hasV3 = await fs.pathExists(this.secrez.config.keysPath);
     if (hasV4 || hasV3) {
       this.legacyLogin = !hasV4;
+      await this.exitIfRemoteHasVersion4();
       if (this.legacyLogin) {
         this.iterations = options.iterations || (await this.getIterations());
       }
@@ -108,6 +111,47 @@ Thanks.`);
     return method === "One-time code" ? "otp" : "password";
   }
 
+  async gitHasObject(spec) {
+    const found = await execAsync("git", this.secrez.config.container, [
+      "cat-file",
+      "-e",
+      spec,
+    ]);
+    return Boolean(found && found.code === 0);
+  }
+
+  async exitIfRemoteHasVersion4() {
+    const checker = new GitConflictChecker(this.secrez);
+    if (!(await checker.isGitRepository())) {
+      return;
+    }
+    const headHas = await this.gitHasObject("HEAD:keys/version4.json");
+    const diskHas = await fs.pathExists(this.secrez.config.keysPathV4);
+    if (headHas && !diskHas) {
+      Logger.yellow(
+        'keys/version4.json is already in this commit, but it is missing from the working tree. Restore it with "git checkout HEAD -- keys/version4.json", then start Secrez again. Secrez will not write a second key file.'
+      );
+      // eslint-disable-next-line no-process-exit
+      process.exit(0);
+    }
+    const status = await checker.getGitStatus();
+    if (!status || status.error || !(status.behind > 0)) {
+      return;
+    }
+    const remoteHas = await this.gitHasObject(
+      `${status.remoteBranch}:keys/version4.json`
+    );
+    // A file left on disk by reset --hard is not the committed key.
+    if (!remoteHas || headHas) {
+      return;
+    }
+    Logger.yellow(
+      "The remote repo has changed and already contains keys/version4.json. This commit does not. Pull, then start Secrez again. Secrez will not write a second key file."
+    );
+    // eslint-disable-next-line no-process-exit
+    process.exit(0);
+  }
+
   async login() {
     for (;;) {
       try {
@@ -158,8 +202,13 @@ Thanks.`);
             await this.saveIterations();
           }
           if (this.secrez.keyMigrated) {
+            const isGit = await new GitConflictChecker(
+              this.secrez
+            ).isGitRepository();
             Logger.yellow(
-              "This vault's key was upgraded to version 4 (scrypt). Commit keys/version4.json and push it before opening this container on another computer. keys/default.json was left unchanged."
+              isGit
+                ? 'This vault\'s key was upgraded to version 4 (scrypt). keys/default.json was left unchanged. Push this change immediately with "git --push". Another computer that writes its own keys/version4.json makes a conflict that cannot be fixed.'
+                : "This vault's key was upgraded to version 4 (scrypt). keys/default.json was left unchanged."
             );
           }
           return 0;

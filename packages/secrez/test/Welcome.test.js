@@ -4,8 +4,14 @@ const stdout = require("test-console").stdout;
 const fs = require("fs-extra");
 const path = require("path");
 const { ConfigUtils } = require("@secrez/core");
+const { execAsync } = require("@secrez/utils");
 const Welcome = require("../src/Welcome");
-const { assertConsole } = require("@secrez/test-helpers");
+const {
+  assertConsole,
+  createBareRemote,
+  cloneFromBareRemote,
+  configureGitUser,
+} = require("@secrez/test-helpers");
 
 const { password, iterations } = require("./fixtures");
 
@@ -220,6 +226,201 @@ describe("#Welcome", function () {
       assert.isTrue(await fs.pathExists(secrez.config.keysPath));
       assert.isTrue(await fs.pathExists(secrez.config.keysPathV4));
       assert.isOk(secrez.getPublicKey());
+    });
+  });
+
+  describe("#start when version 4 is already on the remote", function () {
+    function assertGit(result, context) {
+      if (!result || result.error) {
+        throw new Error(`${context}: ${result && result.error}`);
+      }
+    }
+
+    async function v3Repo() {
+      const gitDir = path.resolve(__dirname, "../tmp/welcome-v4-remote");
+      const { bareRepoPath } = await createBareRemote(gitDir, async (dir) => {
+        await fs.writeFile(path.join(dir, "README"), "vault\n");
+      });
+      await cloneFromBareRemote(gitDir, bareRepoPath, "local");
+      const container = path.join(gitDir, "local");
+      const account = new (require("@secrez/core").Secrez())();
+      await account.init(container, __dirname);
+      await account.signupV3(password, iterations);
+      account.signout();
+      await configureGitUser(container);
+      assertGit(await execAsync("git", container, ["add", "-A"]), "add v3");
+      assertGit(
+        await execAsync("git", container, ["commit", "-m", "v3"]),
+        "commit v3"
+      );
+      assertGit(await execAsync("git", container, ["push"]), "push v3");
+      return { gitDir, bareRepoPath, container, account };
+    }
+
+    afterEach(async function () {
+      await fs.remove(path.resolve(__dirname, "../tmp/welcome-v4-remote"));
+    });
+
+    it("should exit and not write a second key file", async function () {
+      this.timeout(20000);
+      const { gitDir, bareRepoPath, account } = await v3Repo();
+      await cloneFromBareRemote(gitDir, bareRepoPath, "other");
+      const other = path.join(gitDir, "other");
+      await fs.ensureDir(path.join(other, "keys"));
+      await fs.writeFile(path.join(other, "keys", "version4.json"), "{}\n");
+      await configureGitUser(other);
+      assertGit(
+        await execAsync("git", other, ["add", "keys/version4.json"]),
+        "add remote v4"
+      );
+      assertGit(
+        await execAsync("git", other, ["commit", "-m", "v4"]),
+        "commit remote v4"
+      );
+      assertGit(await execAsync("git", other, ["push"]), "push remote v4");
+
+      Welcome.prompts = {
+        ask: async () => {
+          throw new Error("should not ask");
+        },
+      };
+      const originalExit = process.exit;
+      let code;
+      process.exit = (status) => {
+        code = status;
+        throw new Error("exit");
+      };
+      const inspect = stdout.inspect();
+      try {
+        await Welcome.start(account, { iterations });
+        assert.fail("should exit");
+      } catch (e) {
+        assert.equal(e.message, "exit");
+        assert.equal(code, 0);
+      } finally {
+        inspect.restore();
+        process.exit = originalExit;
+      }
+      assertConsole(inspect, "Pull, then start Secrez again", true);
+      assert.isFalse(await fs.pathExists(account.config.keysPathV4));
+    });
+
+    it("should exit when reset left an untracked key file and the remote has one", async function () {
+      this.timeout(20000);
+      const { gitDir, bareRepoPath, container, account } = await v3Repo();
+      await fs.writeFile(
+        path.join(container, "keys", "version4.json"),
+        '{"local":true}\n'
+      );
+      await cloneFromBareRemote(gitDir, bareRepoPath, "other");
+      const other = path.join(gitDir, "other");
+      await fs.ensureDir(path.join(other, "keys"));
+      await fs.writeFile(
+        path.join(other, "keys", "version4.json"),
+        '{"remote":true}\n'
+      );
+      await configureGitUser(other);
+      assertGit(
+        await execAsync("git", other, ["add", "keys/version4.json"]),
+        "add remote v4"
+      );
+      assertGit(
+        await execAsync("git", other, ["commit", "-m", "v4"]),
+        "commit remote v4"
+      );
+      assertGit(await execAsync("git", other, ["push"]), "push remote v4");
+
+      Welcome.prompts = {
+        ask: async () => {
+          throw new Error("should not ask");
+        },
+      };
+      const originalExit = process.exit;
+      let code;
+      process.exit = (status) => {
+        code = status;
+        throw new Error("exit");
+      };
+      try {
+        await Welcome.start(account, { iterations });
+        assert.fail("should exit");
+      } catch (e) {
+        assert.equal(e.message, "exit");
+        assert.equal(code, 0);
+      } finally {
+        process.exit = originalExit;
+      }
+      assert.equal(
+        await fs.readFile(
+          path.join(container, "keys", "version4.json"),
+          "utf8"
+        ),
+        '{"local":true}\n'
+      );
+    });
+
+    it("should not write a new key file when this commit already has one", async function () {
+      this.timeout(20000);
+      const { container, account } = await v3Repo();
+      const keyPath = path.join(container, "keys", "version4.json");
+      await fs.writeFile(keyPath, '{"committed":true}\n');
+      assertGit(
+        await execAsync("git", container, ["add", "keys/version4.json"]),
+        "add committed v4"
+      );
+      assertGit(
+        await execAsync("git", container, ["commit", "-m", "v4"]),
+        "commit v4"
+      );
+      assertGit(await execAsync("git", container, ["push"]), "push v4");
+      await fs.remove(keyPath);
+
+      Welcome.prompts = {
+        ask: async () => {
+          throw new Error("should not ask");
+        },
+      };
+      const originalExit = process.exit;
+      let code;
+      process.exit = (status) => {
+        code = status;
+        throw new Error("exit");
+      };
+      const inspect = stdout.inspect();
+      try {
+        await Welcome.start(account, { iterations });
+        assert.fail("should exit");
+      } catch (e) {
+        assert.equal(e.message, "exit");
+        assert.equal(code, 0);
+      } finally {
+        inspect.restore();
+        process.exit = originalExit;
+      }
+      assertConsole(inspect, "git checkout HEAD -- keys/version4.json", true);
+      assert.isFalse(await fs.pathExists(keyPath));
+    });
+
+    it("should still write the key file when the remote has no version 4", async function () {
+      this.timeout(20000);
+      const { gitDir, bareRepoPath, account } = await v3Repo();
+      await cloneFromBareRemote(gitDir, bareRepoPath, "other");
+      const other = path.join(gitDir, "other");
+      await fs.writeFile(path.join(other, "note"), "changed\n");
+      await configureGitUser(other);
+      assertGit(await execAsync("git", other, ["add", "note"]), "add note");
+      assertGit(
+        await execAsync("git", other, ["commit", "-m", "note"]),
+        "commit note"
+      );
+      assertGit(await execAsync("git", other, ["push"]), "push note");
+
+      Welcome.prompts = { ask: async () => ({ password }) };
+      const inspect = stdout.inspect();
+      await Welcome.start(account, { iterations });
+      inspect.restore();
+      assert.isTrue(await fs.pathExists(account.config.keysPathV4));
+      assertConsole(inspect, "git --push", true);
     });
   });
 });

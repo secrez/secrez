@@ -125,7 +125,7 @@ Question fields: `type`, `name`, `message`, `default`, `prefix`, `validate`, `ch
 ## Test coverage
 
 ```
-  65 passing (178ms)
+  65 passing (188ms)
 
 -------------|---------|----------|---------|---------|---------------------------------
 File         | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s               
