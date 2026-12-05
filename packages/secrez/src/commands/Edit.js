@@ -78,7 +78,7 @@ class Edit extends require("../Command") {
         "Secrets are never written to a temporary file on disk.",
         "Editor commands:",
         "   Ctrl-c to cancel",
-        "   Ctrl-d to save",
+        "   Ctrl-s to save",
         "   Ctrl-k to delete the current line",
       ],
       examples: [

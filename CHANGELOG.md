@@ -1,5 +1,10 @@
 # Changelog
 
+**2.2.1**
+
+- the in-memory editor saves with Ctrl-s. Ctrl-c still aborts
+- companion workspace release: `@secrez/prompt@1.0.2`
+
 **2.2.0**
 
 - `edit` uses only the in-memory editor. Secrets are not written to temporary files

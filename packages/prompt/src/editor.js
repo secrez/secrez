@@ -9,7 +9,7 @@ const { listen } = require("./keys");
 const insert = (s, x, c) => s.slice(0, x) + c + s.slice(x);
 
 const EDITOR_STATUS =
-  "Ctrl-d save · Ctrl-c abort · Ctrl-k del line · Ctrl-a home · Ctrl-e end · Ctrl-g reset";
+  "Ctrl-s save · Ctrl-c abort · Ctrl-k del line · Ctrl-a home · Ctrl-e end · Ctrl-g reset";
 
 // ansi-escapes `clearScreen` is RIS (\u001bc). Terminal.app answers that
 // reset with a blue background and a foreground that does not contrast, so
@@ -47,8 +47,8 @@ function keyAction(key) {
   if (key.ctrl) {
     if (key.name === "a") return "first";
     if (key.name === "c") return "abort";
-    if (key.name === "d") return "abort";
     if (key.name === "e") return "last";
+    if (key.name === "s") return "save";
     if (key.name === "g") return "reset";
     if (key.name === "k") return "deleteLine";
   }
@@ -76,9 +76,16 @@ const Editor = {
     this.render();
   },
 
-  abort(c) {
+  save() {
     this.done = true;
-    this.aborted = !(c && c.ctrl && c.name === "d");
+    this.aborted = false;
+    this.write(clearViewport());
+    this.close();
+  },
+
+  abort() {
+    this.done = true;
+    this.aborted = true;
     this.write(clearViewport());
     this.close();
   },

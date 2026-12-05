@@ -47,7 +47,7 @@ describe("#Edit", function () {
     let output = inspect.output.map((e) => decolorize(e));
     assert.isTrue(output.some((line) => /-h, --help/.test(line)));
     assert.isTrue(output.some((line) => /in-memory editor/.test(line)));
-    assert.isTrue(output.some((line) => /Ctrl-d to save/.test(line)));
+    assert.isTrue(output.some((line) => /Ctrl-s to save/.test(line)));
   });
 
   it("should save edited content for a new file", async function () {
