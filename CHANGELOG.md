@@ -1,5 +1,17 @@
 # Changelog
 
+**2.2.0**
+
+- `edit` uses only the in-memory editor. Secrets are not written to temporary files
+- the prompt, the questions, and the editor come from `@secrez/prompt`
+- account keys are version 4, with scrypt and `keys/version4.json`. A new account asks for the password only. `-i` remains only to open a version 3 vault
+- `conf --otp` adds one-time login codes of 10 letters
+- a repo that is behind can be fast-forwarded at login. `git -s` also reports local changes, and `git -p` waits when the remote and the local repo both changed
+- Node.js 22.23.4 or later. The early betas also include a set of security fixes
+- `copy`, `paste`, and `ssh` do not run for a headless user, the account that does not own the Mac console. `ssh -i id_ed25519` reads `/.ssh/id_ed25519`
+- `ds -d` deletes only an empty dataset. `main` and `trash` cannot be deleted
+- for the full detail, read on from 2.2.0-beta.1
+
 **2.2.0-beta.21**
 
 - `conf --otp -n 8` creates exactly 8 one-time codes and prints them once. `-n` is the exact count, from 1 to 20. A code is 10 letters, without I, L or O. `conf --otp -l` lists the codes still unused. Each code is a file in `local/otp/` with a random name. The file wraps the account master key with scrypt of the code, and stores the code encrypted with that master key. At launch, if any codes remain, Secrez asks whether to sign in with the master password or a one-time code. A matching code opens the account and deletes that file. A wrong code deletes nothing

@@ -9,6 +9,7 @@ const Commands = require("../commands");
 const welcome = require("../Welcome");
 const AliasManager = require("../utils/AliasManager");
 const ContactManager = require("../utils/ContactManager");
+const { isHeadlessUser } = require("../headlessUser");
 
 class MainPrompt extends require("./CommandPrompt") {
   async init(options) {
@@ -35,6 +36,7 @@ class MainPrompt extends require("./CommandPrompt") {
 
   async preRun(options = {}) {
     if (!this.loggedIn) {
+      this.headlessUser = isHeadlessUser();
       await welcome.start(this.secrez, options, this.prompts);
       await VaultPermissions.secureVaultIfNeeded(this.secrez.config);
       this.startSigintManager();

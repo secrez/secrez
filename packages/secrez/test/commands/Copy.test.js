@@ -15,6 +15,7 @@ const {
 } = require("@secrez/test-helpers");
 
 const { password, iterations } = require("../fixtures");
+const { setHeadlessUser, HEADLESS_COMMAND } = require("../../src/headlessUser");
 
 describe("#Copy", function () {
   let prompt;
@@ -27,12 +28,17 @@ describe("#Copy", function () {
   };
 
   beforeEach(async function () {
+    setHeadlessUser(false);
     await fs.emptyDir(path.resolve(__dirname, "../../tmp/test"));
     prompt = new MainPrompt();
     await prompt.init(options);
     C = prompt.commands;
     await prompt.secrez.signup(password, iterations);
     await prompt.internalFs.init();
+  });
+
+  afterEach(function () {
+    setHeadlessUser(undefined);
   });
 
   it("should return the help", async function () {
@@ -244,5 +250,15 @@ describe("#Copy", function () {
     });
     inspect.restore();
     assertConsole(inspect, ["You can copy to clipboard only text files."]);
+  });
+
+  it("should refuse to copy for a headless user", async function () {
+    setHeadlessUser(true);
+    inspect = stdout.inspect();
+    await C.copy.exec({
+      path: "file",
+    });
+    inspect.restore();
+    assertConsole(inspect, [HEADLESS_COMMAND]);
   });
 });

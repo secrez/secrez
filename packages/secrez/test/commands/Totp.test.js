@@ -17,6 +17,7 @@ const {
 } = require("@secrez/test-helpers");
 
 const { password, iterations } = require("../fixtures");
+const { setHeadlessUser } = require("../../src/headlessUser");
 
 describe("#Totp", function () {
   let prompt;
@@ -29,12 +30,17 @@ describe("#Totp", function () {
   };
 
   beforeEach(async function () {
+    setHeadlessUser(false);
     await fs.emptyDir(path.resolve(__dirname, "../../tmp/test"));
     prompt = new MainPrompt();
     await prompt.init(options);
     C = prompt.commands;
     await prompt.secrez.signup(password, iterations);
     await prompt.internalFs.init();
+  });
+
+  afterEach(function () {
+    setHeadlessUser(undefined);
   });
 
   it("should return the help", async function () {

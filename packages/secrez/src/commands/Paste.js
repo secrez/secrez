@@ -2,6 +2,7 @@ const clipboardy = require("clipboardy");
 const { isYaml, yamlParse, yamlStringify } = require("@secrez/utils");
 
 const { Node } = require("@secrez/fs");
+const { HEADLESS_COMMAND, isHeadlessUser } = require("../headlessUser");
 
 class Paste extends require("../Command") {
   setHelpAndCompletion() {
@@ -40,6 +41,7 @@ class Paste extends require("../Command") {
     return {
       description: [
         "Paste whatever is in the clipboard in an encrypted entries.",
+        "It won't work for a headless user.",
       ],
       examples: [
         ["paste ethKeys.json", "pastes in ethKeys.json even if it exists"],
@@ -122,6 +124,11 @@ class Paste extends require("../Command") {
     }
     try {
       this.validate(options);
+      if (isHeadlessUser()) {
+        this.Logger.red(HEADLESS_COMMAND);
+        await this.prompt.run();
+        return;
+      }
 
       // Check for git conflicts before pasting content
       if (!options.help) {
