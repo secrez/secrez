@@ -8,6 +8,8 @@ const MainPrompt = require("../../src/prompts/MainPromptMock");
 const { fromSimpleYamlToJson } = require("@secrez/utils");
 const { assertConsole, noPrint, decolorize } = require("@secrez/test-helpers");
 const { execAsync } = require("@secrez/utils");
+const Crypto = require("@secrez/crypto");
+const { FileCipher } = require("@secrez/fs");
 
 const { password, iterations } = require("../fixtures");
 
@@ -106,7 +108,6 @@ describe("#Import", function () {
         path: "content.txt",
         encrypt: true,
         password,
-        iterations,
       })
     );
 
@@ -120,7 +121,6 @@ describe("#Import", function () {
     await C.import.exec({
       path: "content.txt.secrez",
       password,
-      iterations,
     });
     inspect.restore();
     assertConsole(inspect, ["Imported files:", "/content.txt"]);
@@ -128,6 +128,50 @@ describe("#Import", function () {
     inspect = stdout.inspect();
     await C.cat.exec({
       path: "/content.txt",
+    });
+    inspect.restore();
+    assertConsole(inspect, [content]);
+  });
+
+  it("should import a v2 password-encrypted file", async function () {
+    const content = "v2 content";
+    const exportPassword = "v2-password";
+    const fileCipher = new FileCipher(prompt.secrez);
+    const randomSaltB64 = Crypto.bs64.encode(Crypto.generateKey());
+    const key = Crypto.generateKey();
+    const derived = fileCipher.deriveExportPasswordKey(
+      exportPassword,
+      iterations,
+      randomSaltB64
+    );
+    await fs.writeFile(
+      path.join(testDir, "v2.txt.secrez"),
+      [
+        "2",
+        Crypto.encrypt(content, key),
+        randomSaltB64,
+        Crypto.encrypt(key, derived),
+      ].join(",")
+    );
+
+    await noPrint(
+      C.lcd.exec({
+        path: testDir,
+      })
+    );
+
+    inspect = stdout.inspect();
+    await C.import.exec({
+      path: "v2.txt.secrez",
+      password: exportPassword,
+      iterations,
+    });
+    inspect.restore();
+    assertConsole(inspect, ["Imported files:", "/v2.txt"]);
+
+    inspect = stdout.inspect();
+    await C.cat.exec({
+      path: "/v2.txt",
     });
     inspect.restore();
     assertConsole(inspect, [content]);

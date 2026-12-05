@@ -106,12 +106,12 @@ class Import extends require("../Command") {
           "copies seed.json from the disk into the current directory",
         ],
         [
-          "import seed.json.secrez --password s8eeuhwy36534 -i 500000",
-          "imports seed.json and decrypts it using the specified password and iterations",
+          "import seed.json.secrez --password s8eeuhwy36534",
+          "imports a v3 or legacy v1 password export. The password is enough",
         ],
         [
-          "import old-backup.secrez --password s8eeuhwy36534",
-          "imports a file encrypted with the legacy v1 format (password only; no iterations)",
+          "import seed.json.secrez --password s8eeuhwy36534 -i 500000",
+          "imports a v2 password export, which still needs the iteration count",
         ],
         [
           "import seed.json.secrez",

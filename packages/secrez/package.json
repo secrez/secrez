@@ -1,6 +1,6 @@
 {
   "name": "secrez",
-  "version": "2.2.2",
+  "version": "2.2.3",
   "license": "MIT",
   "scripts": {
     "dev": "cross-env NODE_ENV=dev bin/secrez.js -c `pwd`/tmp/secrez-dev -i 1e3 -l `pwd`/tmp",
@@ -18,7 +18,7 @@
     "@secrez/core": "workspace:~2.0.1",
     "@secrez/crypto": "workspace:~1.2.0",
     "@secrez/eth": "workspace:~0.0.7",
-    "@secrez/fs": "workspace:~1.2.1",
+    "@secrez/fs": "workspace:~1.2.2",
     "@secrez/prompt": "workspace:~1.0.2",
     "@secrez/utils": "workspace:~1.1.2",
     "case": "^1.6.3",
