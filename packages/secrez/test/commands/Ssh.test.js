@@ -9,6 +9,7 @@ const MainPrompt = require("../../src/prompts/MainPromptMock");
 const { assertConsole, noPrint, decolorize } = require("@secrez/test-helpers");
 
 const { password, iterations } = require("../fixtures");
+const { setHeadlessUser, HEADLESS_COMMAND } = require("../../src/headlessUser");
 
 describe("#Ssh", function () {
   let prompt;
@@ -24,6 +25,7 @@ describe("#Ssh", function () {
   };
 
   beforeEach(async function () {
+    setHeadlessUser(false);
     await fs.emptyDir(path.resolve(__dirname, "../../tmp/test"));
     prompt = new MainPrompt();
     await prompt.init(options);
@@ -47,6 +49,7 @@ describe("#Ssh", function () {
 
   afterEach(function () {
     utils.execAsync = originalExecAsync;
+    setHeadlessUser(undefined);
   });
 
   it("should return the help", async function () {
@@ -108,5 +111,39 @@ describe("#Ssh", function () {
     ]);
     assert.equal(ttabCall.params[4], "joe@example.com");
     assert.match(ttabCall.params[3], /\/\.ssh\/id_/);
+  });
+
+  it("should read a bare identity name from /.ssh", async function () {
+    await noPrint(
+      C.touch.exec({
+        path: "/.ssh/id_ed25519",
+        content:
+          "-----BEGIN OPENSSH PRIVATE KEY-----\nfake\n-----END OPENSSH PRIVATE KEY-----\n",
+      })
+    );
+
+    await C.ssh.ssh({
+      remoteHost: "sullo.co",
+      user: "root",
+      identity: "id_ed25519",
+    });
+
+    const ttabCall = execAsyncCalls.find((call) => call.cmd === "ttab");
+    assert.isOk(ttabCall);
+    assert.equal(ttabCall.params[ttabCall.params.length - 1], "root@sullo.co");
+  });
+
+  it("should refuse to open a tab for a headless user", async function () {
+    setHeadlessUser(true);
+    try {
+      await C.ssh.ssh({
+        remoteHost: "example.com",
+        identity: "/.ssh/id_test",
+      });
+      assert.fail("expected a headless-user error");
+    } catch (e) {
+      assert.equal(e.message, HEADLESS_COMMAND);
+    }
+    assert.isUndefined(execAsyncCalls.find((call) => call.cmd === "ttab"));
   });
 });

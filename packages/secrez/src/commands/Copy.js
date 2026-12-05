@@ -4,6 +4,7 @@ const clipboardy = require("clipboardy");
 const { isYaml, yamlParse, TRUE, sleep, playMp3 } = require("@secrez/utils");
 const { Node } = require("@secrez/fs");
 const { execSync } = require("child_process");
+const { HEADLESS_COMMAND, isHeadlessUser } = require("../headlessUser");
 
 let clipboardQueue = Promise.resolve();
 
@@ -82,7 +83,7 @@ class Copy extends require("../Command") {
   help() {
     return {
       description: [
-        "Copy a text file to the clipboard. It won't work in headless shells.",
+        "Copy a text file to the clipboard. It won't work for a headless user.",
       ],
       examples: [
         [
@@ -245,6 +246,9 @@ class Copy extends require("../Command") {
   }
 
   async writeAndWait(content, wait, counter) {
+    if (isHeadlessUser()) {
+      return;
+    }
     if (this.isMacGuiSession()) {
       let previousContent = await clipboardy.read();
       if (this.counter === counter) {
@@ -261,7 +265,9 @@ class Copy extends require("../Command") {
     if (options.help) {
       return this.showHelp();
     }
-    if (!this.isMacGuiSession()) {
+    if (isHeadlessUser()) {
+      this.Logger.red(HEADLESS_COMMAND);
+    } else if (!this.isMacGuiSession()) {
       this.Logger.red("Clipboard is not available in this shell");
     } else {
       try {

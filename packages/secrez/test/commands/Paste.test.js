@@ -10,6 +10,7 @@ const MainPrompt = require("../../src/prompts/MainPromptMock");
 const { assertConsole, noPrint, decolorize } = require("@secrez/test-helpers");
 
 const { password, iterations } = require("../fixtures");
+const { setHeadlessUser, HEADLESS_COMMAND } = require("../../src/headlessUser");
 
 describe("#Paste", function () {
   let prompt;
@@ -22,6 +23,7 @@ describe("#Paste", function () {
   };
 
   beforeEach(async function () {
+    setHeadlessUser(false);
     sleep(10);
     await fs.emptyDir(path.resolve(__dirname, "../../tmp/test"));
     prompt = new MainPrompt();
@@ -29,6 +31,10 @@ describe("#Paste", function () {
     C = prompt.commands;
     await prompt.secrez.signup(password, iterations);
     await prompt.internalFs.init();
+  });
+
+  afterEach(function () {
+    setHeadlessUser(undefined);
   });
 
   it("should return the help", async function () {
@@ -113,5 +119,17 @@ describe("#Paste", function () {
     data = yamlParse(data);
     assert.equal(data.username, username);
     assert.equal(data.password, password);
+  });
+
+  it("should refuse to paste for a headless user", async function () {
+    setHeadlessUser(true);
+    await clipboardy.write("secret");
+    inspect = stdout.inspect();
+    await C.paste.exec({
+      path: "file",
+    });
+    inspect.restore();
+    assertConsole(inspect, [HEADLESS_COMMAND]);
+    assert.equal(await clipboardy.read(), "secret");
   });
 });

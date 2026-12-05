@@ -49,7 +49,11 @@ class Ds extends require("../Command") {
           "ds -r archive unused",
           'if the "archive" dataset exists, renames it "unused"',
         ],
-        ["ds -d cryptos", 'deletes the dataset "cryptos" if it exists'],
+        [
+          "ds -d cryptos",
+          'deletes the dataset "cryptos" if it exists and is empty;',
+          "main and trash cannot be deleted",
+        ],
       ],
     };
   }
@@ -98,29 +102,20 @@ class Ds extends require("../Command") {
       if (index < 0) {
         throw new Error(`A dataset named ${name} does not exist`);
       }
+      if (index <= 1 || ["main", "trash"].includes(name.toLowerCase())) {
+        throw new Error("main and trash cannot be deleted");
+      }
       if (index === this.internalFs.treeIndex) {
         return "You can not delete the active dataset";
       }
       let list = await this.prompt.commands.ls.ls({
         path: `${name}:/`,
       });
-      if (list.length > 0 && process.env.NODE_ENV !== "test") {
-        let yes = await this.useConfirm({
-          message: `The dataset ${name} contains files. Are you sure you want to delete it?`,
-          default: false,
-        });
-        if (!yes) {
-          return "Operation canceled";
-        }
+      if (list.length > 0) {
+        throw new Error(`The dataset ${name} is not empty`);
       }
-      for (let file of list) {
-        await this.prompt.commands.mv.mv({
-          path: `${name}:/${file}`,
-          newPath: "trash:/",
-        });
-      }
-      if (this.internalFs.deleteDataset(index)) {
-        return `The dataset ${name} has been canceled. Its content has been moved to the "trash" dataset`;
+      if (await this.internalFs.deleteDataset(index)) {
+        return `The dataset ${name} has been deleted`;
       } else {
         throw new Error("Unknown error");
       }

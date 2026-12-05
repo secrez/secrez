@@ -185,19 +185,36 @@ describe("#Ds", function () {
       delete: "archive",
     });
     inspect.restore();
-    assertConsole(inspect, [
-      'The dataset archive has been canceled. Its content has been moved to the "trash" dataset',
-    ]);
+    assertConsole(inspect, ["The dataset archive is not empty"]);
+    assert.equal(await C.ds.exists("archive"), 2);
 
     inspect = stdout.inspect();
-    await C.use.exec({
-      dataset: "archive",
+    await C.ds.exec({
+      delete: "main",
     });
     inspect.restore();
-    assertConsole(inspect, [
-      'The dataset does not exist; add "-c" to create it',
-    ]);
+    assertConsole(inspect, ["main and trash cannot be deleted"]);
 
-    assert.equal((await C.ds.ds({ list: true })).length, 2);
+    inspect = stdout.inspect();
+    await C.ds.exec({
+      delete: "trash",
+    });
+    inspect.restore();
+    assertConsole(inspect, ["main and trash cannot be deleted"]);
+
+    await noPrint(
+      C.ds.exec({
+        create: "spare",
+      })
+    );
+
+    inspect = stdout.inspect();
+    await C.ds.exec({
+      delete: "spare",
+    });
+    inspect.restore();
+    assertConsole(inspect, ["The dataset spare has been deleted"]);
+    assert.equal(await C.ds.exists("spare"), -1);
+    assert.equal(await C.ds.exists("archive"), 2);
   });
 });

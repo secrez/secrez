@@ -8,6 +8,8 @@
 - `conf --otp` adds one-time login codes of 10 letters
 - a repo that is behind can be fast-forwarded at login. `git -s` also reports local changes, and `git -p` waits when the remote and the local repo both changed
 - Node.js 22.23.4 or later. The early betas also include a set of security fixes
+- `copy`, `paste`, and `ssh` do not run for a headless user, the account that does not own the Mac console. `ssh -i id_ed25519` reads `/.ssh/id_ed25519`
+- `ds -d` deletes only an empty dataset. `main` and `trash` cannot be deleted
 - for the full detail, read on from 2.2.0-beta.1
 
 **2.2.0-beta.21**

@@ -9,10 +9,15 @@ overrides:
   '@babel/core': '>=7.29.13 <8'
   browserslist: '>=4.29.6 <5'
   shell-quote: '>=1.12.0 <2'
+  global: link:../../../Library/pnpm/global/5/node_modules/global
 
 importers:
 
   .:
+    dependencies:
+      global:
+        specifier: link:../../../Library/pnpm/global/5/node_modules/global
+        version: link:../../../Library/pnpm/global/5/node_modules/global
     devDependencies:
       '@eslint/js':
         specifier: ^9.39.2

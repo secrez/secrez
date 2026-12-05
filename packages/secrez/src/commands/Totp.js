@@ -17,6 +17,7 @@ const {
 const { Node } = require("@secrez/fs");
 const { Jimp } = require("jimp");
 const jsQR = require("jsqr");
+const { isHeadlessUser } = require("../headlessUser");
 
 class Totp extends require("../Command") {
   setHelpAndCompletion() {
@@ -82,7 +83,7 @@ class Totp extends require("../Command") {
       examples: [
         [
           "totp coinbase.yml",
-          "prints a totp code and copies it to the clipboard for 5 seconds if not in a headless shell",
+          "prints a totp code and copies it to the clipboard for 5 seconds if the user is not headless",
         ],
         [
           'totp coinbase.yml -s "9syh 34rd ge6s hey3 u874"',
@@ -270,7 +271,7 @@ class Totp extends require("../Command") {
                 secret: totp,
                 guardrails: totpGuardrails,
               });
-              if (this.isMacGuiSession()) {
+              if (!isHeadlessUser() && this.isMacGuiSession()) {
                 this.prompt.commands.copy.copy({
                   thisString: token,
                   duration: [options.duration || this.defaults.duration],
@@ -329,7 +330,7 @@ class Totp extends require("../Command") {
         this.Logger.grey(token);
       } else {
         this.Logger.grey("TOTP token: " + this.chalk.bold(token));
-        if (!options.test && this.isMacGuiSession()) {
+        if (!options.test && !isHeadlessUser() && this.isMacGuiSession()) {
           this.Logger.grey(
             `Copied to the clipboard. It will stay in it for ${
               options.duration || this.defaults.duration

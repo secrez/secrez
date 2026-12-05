@@ -1,6 +1,7 @@
 const path = require("path");
 const fs = require("fs-extra");
 const utils = require("@secrez/utils");
+const { HEADLESS_COMMAND, isHeadlessUser } = require("../headlessUser");
 
 const SSH_USER_RE = /^[a-zA-Z0-9._-]+$/;
 const SSH_HOST_RE = /^[a-zA-Z0-9.-]+$/;
@@ -52,6 +53,7 @@ class Ssh extends require("../Command") {
       description: [
         "Opens a new tab and run ssh to connect to a remote server via SSH",
         "Notice that the SSH key is temporarily copied to ~/.ssh and removed after few seconds seconds.",
+        "It won't work for a headless user.",
       ],
       examples: [
         [
@@ -82,7 +84,17 @@ class Ssh extends require("../Command") {
     }
   }
 
+  identityPath(identity) {
+    if (!identity.includes("/") && !identity.includes(":")) {
+      return "/.ssh/" + identity;
+    }
+    return identity;
+  }
+
   async ssh(options = {}) {
+    if (isHeadlessUser()) {
+      throw new Error(HEADLESS_COMMAND);
+    }
     if (!options.remoteHost) {
       throw new Error("A remote host is required");
     }
@@ -101,7 +113,7 @@ class Ssh extends require("../Command") {
     }
     let key = (
       await this.prompt.commands.cat.cat({
-        path: options.identity,
+        path: this.identityPath(options.identity),
         unformatted: true,
       })
     )[0].content;
