@@ -33,7 +33,7 @@ function press(input, name, extra) {
 }
 
 function save(input) {
-  press(input, "d", { ctrl: true, str: "" });
+  press(input, "s", { ctrl: true, str: "" });
 }
 
 describe("@secrez/prompt editor", function () {

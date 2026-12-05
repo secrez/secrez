@@ -82,9 +82,9 @@ const saved = await prompt.useEditor({ filePath: "notes.txt" });
 
 `content` edits that text in memory. Nothing is written to disk. This is the Secrez case. Other fields, including a vault `path`, are left untouched.
 
-`filePath` edits a file on disk. The editor opens with the file's text, or empty when the file does not exist yet. Ctrl-d writes the buffer back to that file, creating it when it is new. Ctrl-c leaves the disk untouched, and a new file is not created. Pass `content` or `filePath`, not both.
+`filePath` edits a file on disk. The editor opens with the file's text, or empty when the file does not exist yet. Ctrl-s writes the buffer back to that file, creating it when it is new. Ctrl-c leaves the disk untouched, and a new file is not created. Pass `content` or `filePath`, not both.
 
-Ctrl-d saves and resolves the text. Ctrl-c, or Escape, aborts and resolves `undefined`. Enter splits the line. The arrows move, Backspace deletes, Ctrl-k deletes the line, Ctrl-a and Ctrl-e move to the ends of the line, and Ctrl-g restores the original text.
+Ctrl-s saves and resolves the text. Ctrl-c, or Escape, aborts and resolves `undefined`. Enter splits the line. The arrows move, Backspace deletes, Ctrl-k deletes the line, Ctrl-a and Ctrl-e move to the ends of the line, and Ctrl-g restores the original text.
 
 `useEditor` suspends the clear while the editor is open, the same way `ask` does. Pass `{ skipClear: false }` to leave the timer running. `onEditorReady({ abort, setText })` runs once the editor is on screen. `abort()` closes it. `setText(value)` replaces the buffer.
 
@@ -125,18 +125,18 @@ Question fields: `type`, `name`, `message`, `default`, `prefix`, `validate`, `ch
 ## Test coverage
 
 ```
-  64 passing (181ms)
+  65 passing (178ms)
 
 -------------|---------|----------|---------|---------|---------------------------------
-File         | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s
+File         | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s               
 -------------|---------|----------|---------|---------|---------------------------------
-All files    |    97.4 |    86.21 |   98.23 |   99.68 |
- complete.js |     100 |       96 |     100 |     100 | 7
- editor.js   |   97.45 |    83.19 |   97.72 |    99.5 | 122
- index.js    |   97.36 |    86.53 |     100 |   99.57 | 305
- keys.js     |     100 |       75 |     100 |     100 | 7-24,28
- line.js     |   95.31 |    87.15 |   95.23 |     100 | 5-18,21,35,54-72,95-102,129,170
- text.js     |     100 |       90 |     100 |     100 | 2-6,27
+All files    |   97.45 |    86.28 |   98.29 |   99.69 |                                 
+ complete.js |     100 |       96 |     100 |     100 | 7                               
+ editor.js   |    97.5 |    82.75 |   97.77 |   99.51 | 129                             
+ index.js    |   97.36 |    86.53 |     100 |   99.57 | 305                             
+ keys.js     |     100 |    81.81 |     100 |     100 | 14-29,39,43                     
+ line.js     |   95.31 |    87.15 |   95.23 |     100 | 5-18,21,35,54-72,95-102,129,170 
+ text.js     |     100 |       90 |     100 |     100 | 2-6,27                          
 -------------|---------|----------|---------|---------|---------------------------------
 ```
 
