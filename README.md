@@ -133,6 +133,19 @@ secrez -c ~/data/secrez
 
 If the number of iterations you chose makes the initial decryption too slow, you can change it inside the Secrez CLI with the conf command.
 
+## Upgrading to 2.2.x
+
+Starting with 2.2.0, the first login writes `keys/version4.json` and leaves `keys/default.json` where it is. If you keep the account in a git repo, commit that file and push it before you open the same container on another computer. Each copy is signed on its own. Git cannot merge two of them, and a mixed file does not open the vault.
+
+If `keys/version4.json` is already conflicted, and `keys/default.json` is still there, recover it on one computer:
+
+1. Remove the conflicted `keys/version4.json` with `git rm keys/version4.json`.
+2. Commit that deletion and push it.
+3. Start Secrez. It writes a new `keys/version4.json` from `keys/default.json`. If it asks for the iteration count, use the one from the old key.
+4. From the Secrez prompt, run `git -p`.
+
+On every other computer, pull before you start Secrez. Do not run these steps on two computers: each one would write a different key file.
+
 ## The commands
 
 Launching `help` you can list all available commands.
