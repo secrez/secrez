@@ -210,17 +210,19 @@ You can export a file encrypted for use outside Secrez with:
 export mySecret.yml -e
 ```
 
-Secrez asks for a password and the number of PBKDF2 iterations. The exported file gets a `.secrez` extension (or `.secrezb` for binary files). Starting from version 2.2.0, password-based exports use format **v2**: a random salt is stored in the file, while the password and iteration count stay out of band (you must remember both to decrypt later).
+Secrez asks for a password. The exported file gets a `.secrez` extension (or `.secrezb` for binary files). Password-based exports use format **v3**: scrypt with public parameters and a random salt stored in the file. Import asks for the password only.
 
-To import a v2 file:
+```
+import mySecret.yml.secrez --password "your export password"
+```
+
+A **v2** file, exported since 2.2.0, still needs the iteration count you chose at export time:
 
 ```
 import mySecret.yml.secrez --password "your export password" -i 500000
 ```
 
-Use the same iteration count you chose at export time (`-i` on the command line, or Secrez will prompt you).
-
-Files exported with older versions used format **v1** (weaker key derivation). You can still import them with the password only:
+Files exported with older versions used format **v1**. You can still import them with the password only:
 
 ```
 import old-backup.secrez --password "your export password"

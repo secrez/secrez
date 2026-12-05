@@ -4,6 +4,7 @@ const fs = require("fs-extra");
 const path = require("path");
 const { Secrez } = require("@secrez/core");
 
+const Crypto = require("@secrez/crypto");
 const FileCipher = require("../src/FileCipher");
 const legacy = require("../src/fileCipherLegacy");
 
@@ -33,14 +34,36 @@ describe("#FileCipher", function () {
   describe("encrypt/decrypt external file", async function () {
     let content = "Some secret content";
 
-    it("should encrypt a file using a specific password (v2)", async function () {
+    it("should encrypt a file using a specific password (v3)", async function () {
       let password = "some unique weirdness";
 
       let encryptedContent = fileCipher.encryptFile(content, {
         password,
-        iterations: exportIterations,
       });
-      assert.equal(encryptedContent[0], "2");
+      assert.equal(encryptedContent[0], "3");
+      assert.equal(
+        fileCipher.decryptFile(encryptedContent, {
+          password,
+        }),
+        content
+      );
+    });
+
+    it("should decrypt v2 password-encrypted files", async function () {
+      let password = "v2 password";
+      const randomSaltB64 = Crypto.bs64.encode(Crypto.generateKey());
+      const key = Crypto.generateKey();
+      const derived = fileCipher.deriveExportPasswordKey(
+        password,
+        exportIterations,
+        randomSaltB64
+      );
+      const encryptedContent = [
+        "2",
+        Crypto.encrypt(content, key),
+        randomSaltB64,
+        Crypto.encrypt(key, derived),
+      ];
       assert.equal(
         fileCipher.decryptFile(encryptedContent, {
           password,

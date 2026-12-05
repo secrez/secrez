@@ -1,5 +1,10 @@
 # Changelog
 
+**2.2.3**
+
+- password-based exports are format v3. scrypt parameters and a random salt are stored in the file, and import asks for the password only. v1 and v2 files still import. A v2 file still needs the iteration count
+- companion workspace release: `@secrez/fs@1.2.2`
+
 **2.2.2**
 
 - before login, if this commit has no `keys/version4.json` and the remote is ahead and already has that file, Secrez exits and asks for a pull. A copy left on disk does not count as the committed key file

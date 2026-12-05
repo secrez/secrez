@@ -1,4 +1,5 @@
 const Crypto = require("@secrez/crypto");
+const { newAccountKdf } = require("@secrez/core/src/accountKdf");
 const legacy = require("./fileCipherLegacy");
 
 class FileCipher {
@@ -26,6 +27,25 @@ class FileCipher {
     );
   }
 
+  normalizeExportPassword(password) {
+    if (typeof password !== "string" || password.length === 0) {
+      throw new Error("A password is required");
+    }
+    return password.normalize("NFKC");
+  }
+
+  deriveExportV3Key(password, kdf) {
+    const salt = Crypto.bs64.decode(kdf.salt);
+    return Crypto.bufferToUint8Array(
+      Crypto.scryptKey(this.normalizeExportPassword(password), salt, {
+        N: kdf.N,
+        r: kdf.r,
+        p: kdf.p,
+        keyLen: kdf.keyLen || 32,
+      })
+    );
+  }
+
   encryptFile(content, options) {
     if (options.password) {
       return this.encryptFileWithPassword(content, options);
@@ -34,21 +54,17 @@ class FileCipher {
   }
 
   encryptFileWithPassword(content, options) {
-    const iterations = parseInt(options.iterations, 10);
-    if (!iterations || iterations < 1) {
-      throw new Error("A positive number of iterations is required");
-    }
-    const randomSaltB64 = Crypto.bs64.encode(Crypto.generateKey());
+    const kdf = newAccountKdf();
     const key = Crypto.generateKey();
-    const derivedPassword = this.deriveExportPasswordKey(
-      options.password,
-      iterations,
-      randomSaltB64
-    );
+    const derivedPassword = this.deriveExportV3Key(options.password, kdf);
     return [
-      "2",
+      "3",
       Crypto.encrypt(content, key),
-      randomSaltB64,
+      kdf.salt,
+      String(kdf.N),
+      String(kdf.r),
+      String(kdf.p),
+      String(kdf.keyLen),
       Crypto.encrypt(key, derivedPassword),
     ];
   }
@@ -76,6 +92,9 @@ class FileCipher {
       encryptedContent = encryptedContent.split(",");
     }
     const version = encryptedContent[0];
+    if (version === "3") {
+      return this.decryptFileV3(encryptedContent, options);
+    }
     if (version === "2") {
       return this.decryptFileV2(encryptedContent, options);
     }
@@ -83,6 +102,32 @@ class FileCipher {
       return this.decryptFileV1(encryptedContent, options);
     }
     throw new Error("Unsupported version");
+  }
+
+  decryptFileV3(encryptedContent, options) {
+    const [, content, salt, n, r, p, keyLen, encryptedKey] = encryptedContent;
+    if (!options.password) {
+      throw new Error("A password is required");
+    }
+    const kdf = {
+      salt,
+      N: parseInt(n, 10),
+      r: parseInt(r, 10),
+      p: parseInt(p, 10),
+      keyLen: parseInt(keyLen, 10),
+    };
+    if (
+      !kdf.salt ||
+      !Number.isInteger(kdf.N) ||
+      !Number.isInteger(kdf.r) ||
+      !Number.isInteger(kdf.p) ||
+      !Number.isInteger(kdf.keyLen)
+    ) {
+      throw new Error("Unsupported version");
+    }
+    const derivedPassword = this.deriveExportV3Key(options.password, kdf);
+    const key = Crypto.decrypt(encryptedKey, derivedPassword);
+    return Crypto.decrypt(content, key, options.returnUint8Array);
   }
 
   decryptFileV2(encryptedContent, options) {
