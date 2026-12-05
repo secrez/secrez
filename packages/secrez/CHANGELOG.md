@@ -1,5 +1,11 @@
 # Changelog
 
+**2.2.2**
+
+- before login, if this commit has no `keys/version4.json` and the remote is ahead and already has that file, Secrez exits and asks for a pull. A copy left on disk does not count as the committed key file
+- if `keys/version4.json` is in the current commit but missing from the working tree, Secrez exits and asks to restore it. It does not write a new key file
+- after writing `keys/version4.json`, if the container is a git repo, Secrez asks to push immediately with `git --push`
+
 **2.2.1**
 
 - the in-memory editor saves with Ctrl-s. Ctrl-c still aborts
