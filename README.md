@@ -85,7 +85,7 @@ Secrez manages trees as single immutable files. During a session, temporary file
 
 ## The cryptographic foundation
 
-Secrez uses [NaCl](https://github.com/dchest/tweetnacl-js) as its primary cryptographic library. NaCl is a widely respected library that provides many algorithms for both synchronous and asynchronous encryption, and its design has been rigorously reviewed by experts in the field. By using NaCl, Secrez is able to provide strong security guarantees for its users.
+Secrez has used [NaCl](https://github.com/dchest/tweetnacl-js) since version 0.0.1. NaCl is a widely respected library, and its design has been rigorously reviewed by experts in the field. File contents are encrypted with XSalsa20-Poly1305 under a random 256-bit key, so that data has always been post-quantum ready. Exchanges between accounts still use X25519, and Ed25519 signs the key file and the messages. A future version will move both to post-quantum algorithms too.
 
 ## How to install it
 
@@ -111,31 +111,23 @@ To get started with Secrez, simply run the command:
 secrez
 ```
 
-Upon first launch, Secrez will prompt you to enter a master password and the number of iterations. The number of iterations is used to derive a master key from your password, so the higher the number, the more secure your data will be. It's recommended to use between 500,000 and 1,000,000 iterations, but you can customize this based on your needs. At signup, if you choose fewer than 100,000 iterations, Secrez shows a warning and asks for confirmation before proceeding (the threshold is lower than the recommended range because Secrez mixes the iteration count into the KDF salt, not just the password). For example, you can set the number of iterations explicitly by running:
+Upon first launch, Secrez asks for a master password. The password unwraps a random master key.
 
-```
-secrez -i 1023896
-```
-
-You can also save the number of iterations locally by adding the -s option:
-
-```
-secrez -s
-```
-
-This will save the number of iterations in a git-ignored env.json file, so you don't have to enter it every time you launch Secrez. If you mistype the number of iterations, Secrez will produce an error.
-
-In addition to the master password and number of iterations, you can also specify other options at launch, such as the initial "external" folder on your computer (-l option) and the container (i.e., the folder) where the encrypted data is located (-c option). By default, both folders are set to your home directory (~). For example, if you want to set up a separate encrypted database in a different folder, you can run:
+You can also set the initial external folder on your computer (`-l`) and the container, the folder where the encrypted data lives (`-c`). Both default to your home directory (`~`). To keep a separate database in another folder:
 
 ```
 secrez -c ~/data/secrez
 ```
 
-If the number of iterations you chose makes the initial decryption too slow, you can change it inside the Secrez CLI with the conf command.
+An account created before 2.2.0 still needs its iteration count at the first login on 2.2.x. That is described in the next section.
 
-## Upgrading to 2.2.x
+## Upgrading to 2.2.x from 2.1.x
 
-Starting with 2.2.0, the first login writes `keys/version4.json` and leaves `keys/default.json` where it is. If you keep the account in a git repo, commit that file and push it before you open the same container on another computer. Each copy is signed on its own. Git cannot merge two of them, and a mixed file does not open the vault.
+Before 2.2.0, Secrez asked for a master password and an iteration count. The count was mixed into the salt, so you had to remember it. The usual range was 500,000 to 1,000,000. A count under 100,000 asked for confirmation. You passed the count with `-i`, or saved it with `-s` in a git-ignored file so you did not type it at every launch. A mistyped count does not open the vault.
+
+The first login on 2.2.0 still needs that count, unless `-s` already saved it. That login wraps the same master key again with scrypt and a random salt, writes `keys/version4.json`, and leaves `keys/default.json` where it is. A new account asks for the password only. After `keys/version4.json` exists, `-i` remains only to open a version 3 vault, and `conf` no longer changes the iteration count.
+
+If you keep the account in a git repo, commit `keys/version4.json` and push it before you open the same container on another computer. Each copy is signed on its own. Git cannot merge two of them, and a mixed file does not open the vault.
 
 If `keys/version4.json` is already conflicted, and `keys/default.json` is still there, recover it on one computer:
 
@@ -155,7 +147,7 @@ Available commands:
   alias     Create aliases of other commands.
   cat       Shows the content of a file.
   cd        Changes the working directory.
-  conf      Shows current configuration and allow to change password and number of iterations).
+  conf      Shows the current configuration and allows changing the password.
   contacts  Manages your contacts
   copy      Copy a text file to the clipboard.
   ds        Manages datasets
