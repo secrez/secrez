@@ -83,6 +83,8 @@ describe("#GitConflictChecker", function () {
       ahead: 0,
       uncommitted: 0,
     };
+    checker.hasEntryStatus = false;
+    checker.entryStatus = null;
 
     const first = await testInternalFs.checkGitSyncStatus();
     const second = await testInternalFs.checkGitSyncStatus();
@@ -109,6 +111,8 @@ describe("#GitConflictChecker", function () {
       return status;
     };
     checker.initialGitState = Object.assign({}, status);
+    checker.hasEntryStatus = false;
+    checker.entryStatus = null;
 
     const first = await testInternalFs.checkGitSyncStatus();
     const second = await testInternalFs.checkGitSyncStatus();
@@ -180,6 +184,8 @@ describe("#GitConflictChecker", function () {
       return { error: "network" };
     };
     checker.initialGitState = { headCommit: "old" };
+    checker.hasEntryStatus = false;
+    checker.entryStatus = null;
 
     const first = await testInternalFs.checkGitSyncStatus();
     const second = await testInternalFs.checkGitSyncStatus();

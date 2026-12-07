@@ -62,7 +62,7 @@ describe("#Prompt", function () {
       content: "vita",
       path: "/vault/carmela.yml",
     });
-    press(input, "d", { ctrl: true });
+    press(input, "s", { ctrl: true });
     assert.equal(await pending, "vita");
   });
 

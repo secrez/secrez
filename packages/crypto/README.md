@@ -41,17 +41,17 @@ API documentation
 ## Test coverage
 
 ```
-  37 passing (230ms)
+  37 passing (229ms)
   2 pending
 
 ----------|---------|----------|---------|---------|-------------------
-File      | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s
+File      | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s 
 ----------|---------|----------|---------|---------|-------------------
-All files |   99.44 |    86.79 |     100 |   99.43 |
- index.js |   99.44 |    86.79 |     100 |   99.43 | 116
+All files |   99.44 |    86.79 |     100 |   99.43 |                   
+ index.js |   99.44 |    86.79 |     100 |   99.43 | 116               
 ----------|---------|----------|---------|---------|-------------------
 
-> @secrez/crypto@1.2.0 posttest /Users/francescosullo/Projects/Secrez/secrez/packages/crypto
+> @secrez/crypto@1.2.1 posttest /Users/francescosullo/Projects/Secrez/secrez/packages/crypto
 > nyc check-coverage --statements 99 --branches 85 --functions 99 --lines 99
 
 

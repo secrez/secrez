@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+set -euo pipefail
 
 echo "Generating coverage report for $2"
 (cd packages/$1 && pnpm test >coverage.report)

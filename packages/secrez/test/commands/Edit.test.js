@@ -137,7 +137,9 @@ describe("#Edit", function () {
     });
 
     mockEditor("0002");
+    inspect = stdout.inspect();
     await C.edit.edit({ path: "/cards/pin.yml", field: "b" });
+    inspect.restore();
 
     const raw = (
       await C.cat.cat({ path: "/cards/pin.yml", unformatted: true })

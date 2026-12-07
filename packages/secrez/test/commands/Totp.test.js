@@ -3,7 +3,6 @@ const assert = chai.assert;
 const stdout = require("test-console").stdout;
 const clipboardy = require("clipboardy");
 const fs = require("fs-extra");
-const chalk = require("chalk");
 const path = require("path");
 const { yamlParse } = require("@secrez/utils");
 
@@ -52,7 +51,7 @@ describe("#Totp", function () {
   });
 
   it("should totp a file to the clipboard", async function () {
-    let content = "totp: sheurytwrefd";
+    let content = "totp: JBSWY3DPEHPK3PXP";
     let p = "/card.yml";
     await noPrint(
       C.touch.exec({
@@ -193,21 +192,30 @@ describe("#Totp", function () {
   });
 
   it("should read a totp secret from the clipboard", async function () {
-    try {
-      await copyImageToClipboard(
-        path.resolve(__dirname, "../fixtures/qrcode.png")
-      );
-      inspect = stdout.inspect();
-      await C.totp.exec({
-        fromClipboard: true,
-        noBeep: true,
-      });
-      inspect.restore();
-      assertConsole(inspect, ['The secret in the QR Code is "ueiwureiruee"']);
-    } catch (e) {
-      console.info(chalk.bold.red(e.message));
-      assert.isTrue(false);
+    if (process.platform === "darwin") {
+      const { execFileSync } = require("child_process");
+      let pngpaste = "";
+      try {
+        pngpaste = execFileSync("which", ["pngpaste"], {
+          encoding: "utf8",
+        }).trim();
+      } catch (e) {
+        pngpaste = "";
+      }
+      if (!pngpaste) {
+        this.skip();
+      }
     }
+    await copyImageToClipboard(
+      path.resolve(__dirname, "../fixtures/qrcode.png")
+    );
+    inspect = stdout.inspect();
+    await C.totp.exec({
+      fromClipboard: true,
+      noBeep: true,
+    });
+    inspect.restore();
+    assertConsole(inspect, ['The secret in the QR Code is "ueiwureiruee"']);
   });
 
   it("should read clipboard png via xclip without shell interpolation", async function () {

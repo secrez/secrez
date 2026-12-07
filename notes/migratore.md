@@ -10,12 +10,12 @@ L'origine resta `~/.secrez` e l'app JavaScript continua ad aprirla, versioni vec
 
 JavaScript fa da lettore, perché conosce già legacy, tombstone e recupero. Di ogni file passa solo il contenuto corrente. Una versione precedente resta leggibile aprendo l'app JavaScript.
 
-| Entra in `~/.secrez-rust` | Resta solo in `~/.secrez` |
-| --- | --- |
-| L'ultimo contenuto di ogni file presente | Le versioni precedenti di quello stesso file |
-| Directory e path, dataset per dataset | I nomi cifrati, gli indici e i blob vecchi |
-| Il trash, come stato attuale di quei file | I file cancellati del tutto, rimasti solo come tombstone |
-| Un path ricreato e, se c'è, il file omonimo ancora nel trash | La storia git del vault JavaScript |
+| Entra in `~/.secrez-rust`                                    | Resta solo in `~/.secrez`                                |
+| ------------------------------------------------------------ | -------------------------------------------------------- |
+| L'ultimo contenuto di ogni file presente                     | Le versioni precedenti di quello stesso file             |
+| Directory e path, dataset per dataset                        | I nomi cifrati, gli indici e i blob vecchi               |
+| Il trash, come stato attuale di quei file                    | I file cancellati del tutto, rimasti solo come tombstone |
+| Un path ricreato e, se c'è, il file omonimo ancora nel trash | La storia git del vault JavaScript                       |
 
 Il trash è incluso perché è dato attuale, non storia. Ogni file, lì come altrove, porta una sola versione: l'ultima.
 

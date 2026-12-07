@@ -19,8 +19,8 @@
     "patch-for-push": "npm run reset && npm run patch-versions && npm run pre-push"
   },
   "devDependencies": {
-    "@eslint/js": "^9.39.2",
-    "eslint": "^9.39.2",
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
     "fs-extra": "^9.1.0",
     "globals": "^16.0.0",
     "prettier": "^2.8.8"
@@ -34,11 +34,7 @@
       "cipher-base": ">=1.0.5",
       "@babel/core": ">=7.29.13 <8",
       "browserslist": ">=4.29.6 <5",
-      "shell-quote": ">=1.12.0 <2",
-      "global": "link:../../../Library/pnpm/global/5/node_modules/global"
+      "shell-quote": ">=1.12.0 <2"
     }
-  },
-  "dependencies": {
-    "global": "link:../../../Library/pnpm/global/5/node_modules/global"
   }
 }

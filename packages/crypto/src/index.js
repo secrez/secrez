@@ -432,14 +432,12 @@ class Crypto {
 
   static getTimestampWithMicroseconds() {
     let now = Date.now();
-    let tmp = [
+    let micros = μs.parse(μs.now()).microseconds.toString();
+    let pad = Math.max(0, 3 - micros.length);
+    return [
       Math.floor(now / 1000),
-      μs.parse(μs.now()).microseconds.toString(),
+      parseInt(now.toString().substr(-3) + "0".repeat(pad) + micros, 10),
     ];
-    tmp[1] = parseInt(
-      now.toString().substr(-3) + "0".repeat(3 - tmp[1].length) + tmp[1]
-    );
-    return tmp;
   }
 
   static fromTsToDate(ts) {

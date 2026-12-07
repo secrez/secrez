@@ -208,6 +208,12 @@ describe("#Ds", function () {
       })
     );
 
+    await noPrint(
+      C.use.exec({
+        dataset: "main",
+      })
+    );
+
     inspect = stdout.inspect();
     await C.ds.exec({
       delete: "spare",
