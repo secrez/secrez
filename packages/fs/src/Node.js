@@ -166,6 +166,15 @@ class Node {
     return json;
   }
 
+  static newerTimestamp(previous) {
+    let ts = Crypto.getTimestampWithMicroseconds().join(".");
+    if (!previous || Node.sortEntry(ts, String(previous)) < 0) {
+      return ts;
+    }
+    let [sec, frac] = String(previous).split(".");
+    return sec + "." + String(parseInt(frac, 10) + 1);
+  }
+
   static sortEntry(a, b) {
     let ta = a;
     let tb = b;
@@ -687,6 +696,12 @@ class Node {
     }
     if (!this.versions[entry.ts]) {
       this.addVersion(entry);
+    } else if (entry.content != null) {
+      this.versions[entry.ts].content = entry.content;
+      if (entry.name) this.versions[entry.ts].name = entry.name;
+      if (entry.encryptedName || entry.file) {
+        this.versions[entry.ts].file = entry.encryptedName || entry.file;
+      }
     }
     if (Node.isNode(entry.parent)) {
       if (entry.parent.id !== this.parent.id) {

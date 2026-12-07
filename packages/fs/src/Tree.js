@@ -467,7 +467,8 @@ class Tree {
       throw new Error("A Node and an Entry are required");
     }
     entry.preserveContent = true;
-    entry = this.secrez.encryptEntry(entry);
+    entry.set({ ts: Node.newerTimestamp(node.lastTs) });
+    entry = this.secrez.encryptEntry(entry, true);
     try {
       await this.saveEntry(entry);
       node.move(entry);

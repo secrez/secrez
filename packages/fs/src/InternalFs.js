@@ -193,7 +193,8 @@ class InternalFs {
       );
     }
     if (entry.name !== node.getName() || entry.content !== node.getContent()) {
-      entry = this.secrez.encryptEntry(entry);
+      entry.set({ ts: Node.newerTimestamp(node.lastTs) });
+      entry = this.secrez.encryptEntry(entry, true);
       await treeFrom.saveEntry(entry);
     }
 
@@ -475,9 +476,14 @@ class InternalFs {
 
     let currentStatus;
     if (this.gitConflictChecker.hasEntryStatus) {
-      currentStatus = this.gitConflictChecker.entryStatus;
+      const entryStatus = this.gitConflictChecker.entryStatus;
       this.gitConflictChecker.hasEntryStatus = false;
       this.gitConflictChecker.entryStatus = null;
+      const entryRisk = this.gitConflictChecker.hasConflictRisk(entryStatus);
+      // A clean login snapshot cannot see a commit made after launch.
+      currentStatus = entryRisk.hasRisk
+        ? entryStatus
+        : await this.gitConflictChecker.getGitStatus();
     } else {
       currentStatus = await this.gitConflictChecker.getGitStatus();
     }

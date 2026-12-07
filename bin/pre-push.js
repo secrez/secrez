@@ -14,7 +14,14 @@ function checkAndGetCoverage(dir) {
   }
   if (version !== currVersion) {
     console.debug(`Getting coverage for ${pkg}`);
-    console.debug(execSync(`bin/get-coverage.sh ${dir} ${pkg}`).toString());
+    try {
+      execSync(`bin/get-coverage.sh ${dir} ${pkg}`, { stdio: "inherit" });
+    } catch {
+      console.error(
+        `${pkg}: tests failed or the coverage is below the required threshold. Run npm run test to see the errors.`
+      );
+      process.exit(1);
+    }
     changes = true;
   }
 }

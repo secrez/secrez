@@ -41,8 +41,8 @@ describe("#Paste", function () {
     inspect = stdout.inspect();
     await C.paste.exec({ help: true });
     inspect.restore();
-    let output = inspect.output.map((e) => decolorize(e));
-    assert.isTrue(/-h, --help/.test(output[4]));
+    let output = inspect.output.map((e) => decolorize(e)).join("\n");
+    assert.isTrue(/-h, --help/.test(output));
   });
 
   it("should paste the clipboard content to a new file", async function () {

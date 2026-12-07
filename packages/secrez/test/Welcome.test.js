@@ -341,6 +341,7 @@ describe("#Welcome", function () {
         code = status;
         throw new Error("exit");
       };
+      const inspect = stdout.inspect();
       try {
         await Welcome.start(account, { iterations });
         assert.fail("should exit");
@@ -348,6 +349,7 @@ describe("#Welcome", function () {
         assert.equal(e.message, "exit");
         assert.equal(code, 0);
       } finally {
+        inspect.restore();
         process.exit = originalExit;
       }
       assert.equal(

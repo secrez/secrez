@@ -316,7 +316,9 @@ describe("#Git", function () {
       })
     );
 
-    await noPrint(C.quit.exec({}));
+    inspect = stdout.inspect();
+    await C.quit.exec({});
+    inspect.restore();
 
     await execAsync("git", localDir1, ["add", "-A"]);
     await execAsync("git", localDir1, [
