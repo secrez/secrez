@@ -10,6 +10,10 @@ API documentation
 
 ## History
 
+**0.0.9**
+
+- require Node.js 24.22.1 or later (`engines.node >=24.22.1`)
+
 **0.0.6**
 
 - replace deprecated `ethereumjs-util` with `ethers.getAddress()` in `equals()`

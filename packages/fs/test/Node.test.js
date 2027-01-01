@@ -460,46 +460,333 @@ describe("#Node", function () {
       await secrez.signup(password, iterations);
     });
 
+    function makeRoot() {
+      return new Node(
+        new Entry({
+          type: config.types.ROOT,
+        })
+      );
+    }
+
+    function makeNode(type, name, content) {
+      let entry = new Entry({
+        id: Crypto.getRandomId(),
+        name: name || Crypto.getRandomBase58String(16),
+        type,
+        preserveContent: true,
+      });
+      if (content) {
+        entry.content = content;
+      }
+      return new Node(secrez.encryptEntry(entry));
+    }
+
+    function makeVersion(node, name) {
+      let entry = new Entry({
+        id: node.id,
+        type: node.type,
+        name: name || node.getName(),
+        preserveContent: true,
+      });
+      return secrez.encryptEntry(entry);
+    }
+
     it("should prepare a json for saving", async function () {
-      let root = initARootNode();
-      let dir1 = initRandomNode(D, secrez);
-      let dir2 = initRandomNode(D, secrez);
-      let dir3 = initRandomNode(D, secrez);
-      let file1 = initRandomNode(F, secrez);
-      let file2 = initRandomNode(F, secrez);
+      let root = makeRoot();
+      let dir1 = makeNode(D);
+      let dir2 = makeNode(D);
+      let dir3 = makeNode(D);
+      let file1 = makeNode(F);
+      let file2 = makeNode(F);
 
       root.add([dir1, dir2]);
       dir1.add(file1);
       dir2.add(dir3);
       dir3.add(file2);
 
-      let entry = setNewNodeVersion(
-        new Entry({ name: "Some name" }),
-        file1,
-        secrez
-      );
-      file1.move(entry);
+      file1.move(makeVersion(file1, "Some name"));
 
       let json = root.toCompressedJSON();
 
-      let minSize = json.c[0].v[0].length;
       let v = file1.versions;
+      assert.equal(json.c[0].c[0].v[0].length, 8);
       assert.equal(
-        v[Object.keys(v)[0]].file.substring(0, minSize),
+        v[Object.keys(v)[0]].file.substring(0, 8),
         json.c[0].c[0].v[0]
       );
     });
 
-    it("should build an index from a json file", async function () {
-      let root = initARootNode();
+    function indexTokens(json, tokens = []) {
+      for (let v of json.v || []) {
+        tokens.push(v);
+      }
+      for (let c of json.c || []) {
+        indexTokens(c, tokens);
+      }
+      return tokens;
+    }
 
-      let dir1 = initRandomNode(D, secrez);
-      let dir2 = initRandomNode(D, secrez);
-      let dir3 = initRandomNode(D, secrez);
-      let dir4 = initRandomNode(D, secrez);
-      let file1 = initRandomNode(F, secrez);
-      let file2 = initRandomNode(F, secrez);
-      let file3 = initRandomNode(F, secrez);
+    function rewriteTokens(json, rewrite) {
+      if (json.v) {
+        json.v = json.v.map(rewrite);
+      }
+      for (let c of json.c || []) {
+        rewriteTokens(c, rewrite);
+      }
+      return json;
+    }
+
+    function cloneJson(json) {
+      return JSON.parse(JSON.stringify(json));
+    }
+
+    function mapLikePreviousReader(json, allFiles) {
+      let minSize;
+      for (let c of json.c || []) {
+        if (c.v && c.v[0]) {
+          minSize = c.v[0].length;
+          break;
+        }
+      }
+      let files = {};
+      for (let f of allFiles) {
+        files[f.substring(0, minSize)] = f;
+      }
+      return files;
+    }
+
+    it("should store the same 8-character prefix for every version", async function () {
+      let root = makeRoot();
+      let dir1 = makeNode(D);
+      let dir2 = makeNode(D);
+      let file1 = makeNode(F);
+      let file2 = makeNode(F);
+      root.add([dir1, dir2]);
+      dir1.add(file1);
+      dir2.add(file2);
+
+      file1.move(makeVersion(file1, "renamed"));
+      file2.move(makeVersion(file2));
+
+      let json = root.toCompressedJSON();
+      let tokens = indexTokens(json);
+      let allFiles = root.getAllFiles();
+      assert.isAbove(tokens.length, 4);
+      assert.equal(new Set(tokens.map((token) => token.length)).size, 1);
+      for (let token of tokens) {
+        assert.equal(token.length, Node.INDEX_PREFIX_SIZE);
+        let hits = allFiles.filter((file) => file.indexOf(token) === 0);
+        assert.equal(hits.length, 1);
+        assert.equal(hits[0].substring(0, 8), token);
+      }
+      assert.equal(new Set(tokens).size, tokens.length);
+    });
+
+    it("should keep verbose prefixes at 8 characters", async function () {
+      let root = makeRoot();
+      let file1 = makeNode(F, "note");
+      root.add(file1);
+
+      let verbose = root.toCompressedJSON(null, true);
+      let [prefix, ts, name] = verbose.c[0].v[0].split(" ");
+      assert.equal(prefix, file1.getFile().substring(0, 8));
+      assert.equal(ts, file1.lastTs);
+      assert.equal(name, "note");
+    });
+
+    it("should still store removed names in full", async function () {
+      let root = makeRoot();
+      let file1 = makeNode(F);
+      root.add(file1);
+      let removed = file1.getFile();
+      file1.remove();
+      root.removed = [removed];
+
+      let json = root.toCompressedJSON();
+      assert.deepEqual(json.r, [removed]);
+      assert.isAbove(json.r[0].length, Node.INDEX_PREFIX_SIZE);
+    });
+
+    it("should keep an index entry when another file shares its old prefix", async function () {
+      let root = makeRoot();
+      let file1 = makeNode(F);
+      root.add(file1);
+
+      let file = file1.getFile();
+      let json = root.toCompressedJSON();
+      assert.equal(json.c[0].v[0], file.substring(0, 8));
+      let stranger = file.substring(0, 2) + "zzzz-not-the-same-file";
+      let root2 = Node.fromJSON(json, secrez, [file, stranger]);
+      assert.equal(
+        root2.getChildFromPath("/" + file1.getName()).getFile(),
+        file
+      );
+
+      json.c[0].v[0] = file.substring(0, 2);
+      root2 = Node.fromJSON(json, secrez, [file]);
+      assert.equal(
+        root2.getChildFromPath("/" + file1.getName()).getFile(),
+        file
+      );
+    });
+
+    it("should load an older index that stores shorter prefixes", async function () {
+      let root = makeRoot();
+      let dir1 = makeNode(D);
+      let file1 = makeNode(F);
+      let file2 = makeNode(F);
+      root.add(dir1);
+      dir1.add([file1, file2]);
+
+      let allFiles = root.getAllFiles();
+      let minSize = root.calculateMinSize(allFiles);
+      let json = rewriteTokens(cloneJson(root.toCompressedJSON()), (token) =>
+        token.substring(0, minSize)
+      );
+      for (let token of indexTokens(json)) {
+        assert.equal(token.length, minSize);
+      }
+
+      let root2 = Node.fromJSON(json, secrez, allFiles);
+      assert.equal(
+        root2.getChildFromPath("/" + dir1.getName() + "/" + file1.getName()).getFile(),
+        file1.getFile()
+      );
+      assert.equal(
+        root2.getChildFromPath("/" + dir1.getName() + "/" + file2.getName()).getFile(),
+        file2.getFile()
+      );
+    });
+
+    it("should load an index whose prefixes have different lengths", async function () {
+      let root = makeRoot();
+      let file1 = makeNode(F);
+      let file2 = makeNode(F);
+      root.add([file1, file2]);
+
+      let allFiles = root.getAllFiles();
+      let short = file1.getFile().substring(0, 3);
+      while (
+        allFiles.filter((file) => file.indexOf(short) === 0).length > 1
+      ) {
+        short = file1.getFile().substring(0, short.length + 1);
+      }
+      let json = cloneJson(root.toCompressedJSON());
+      for (let child of json.c) {
+        if (child.v[0] === file1.getFile().substring(0, 8)) {
+          child.v[0] = short;
+        }
+      }
+
+      let root2 = Node.fromJSON(json, secrez, allFiles);
+      assert.equal(
+        root2.getChildFromPath("/" + file1.getName()).getFile(),
+        file1.getFile()
+      );
+      assert.equal(
+        root2.getChildFromPath("/" + file2.getName()).getFile(),
+        file2.getFile()
+      );
+    });
+
+    it("should still load an index that stores the full encrypted name", async function () {
+      let root = makeRoot();
+      let file1 = makeNode(F);
+      root.add(file1);
+
+      let json = rewriteTokens(cloneJson(root.toCompressedJSON()), () =>
+        file1.getFile()
+      );
+      let root2 = Node.fromJSON(json, secrez, [file1.getFile()]);
+      assert.equal(
+        root2.getChildFromPath("/" + file1.getName()).getFile(),
+        file1.getFile()
+      );
+    });
+
+    it("should stay readable by a reader that expects one shared prefix length", async function () {
+      let root = makeRoot();
+      let dir1 = makeNode(D);
+      let file1 = makeNode(F);
+      let file2 = makeNode(F);
+      root.add(dir1);
+      dir1.add([file1, file2]);
+
+      let json = root.toCompressedJSON();
+      let allFiles = root.getAllFiles();
+      let mapped = mapLikePreviousReader(json, allFiles);
+      for (let file of allFiles) {
+        assert.equal(mapped[file.substring(0, 8)], file);
+      }
+
+      let root2 = Node.fromJSON(json, secrez, allFiles);
+      assert.equal(
+        root2.getChildFromPath("/" + dir1.getName()).getFile(),
+        dir1.getFile()
+      );
+    });
+
+    it("should not attach a file when a prefix matches more than one name", async function () {
+      let root = makeRoot();
+      let file1 = makeNode(F, "alpha");
+      let file2 = makeNode(F, "beta");
+      root.add([file1, file2]);
+
+      let json = cloneJson(root.toCompressedJSON());
+      json.c[0].v[0] = "2";
+      json.c[1].v[0] = "2";
+
+      let mapped = Node.mapIndexFiles(
+        Node.indexTokens(json),
+        root.getAllFiles(),
+        new Set()
+      );
+      assert.equal(mapped["2"], undefined);
+
+      let root2 = Node.fromJSON(json, secrez, root.getAllFiles());
+      assert.throws(() => root2.getChildFromPath("/alpha"));
+      assert.throws(() => root2.getChildFromPath("/beta"));
+    });
+
+    it("should leave an 8-character prefix unmatched when two files share it", async function () {
+      let shared = "2abcdefg";
+      let mapped = Node.mapIndexFiles(
+        [shared],
+        [shared + "1111-first-file", shared + "2222-second-file"],
+        new Set()
+      );
+      assert.deepEqual(mapped, {});
+    });
+
+    it("should ignore a removed file when matching a prefix", async function () {
+      let live = "2abcdefg-live-file";
+      let removed = "2abcdefg-removed-file";
+      let mapped = Node.mapIndexFiles(
+        ["2abcdefg"],
+        [live, removed],
+        new Set([removed])
+      );
+      assert.equal(mapped["2abcdefg"], live);
+    });
+
+    it("should prefer an exact full name over a shorter prefix", async function () {
+      let full = "2full-name-of-the-encrypted-file";
+      let other = "2full-name-of-another-encrypted-file";
+      let mapped = Node.mapIndexFiles([full, "2full"], [full, other], new Set());
+      assert.equal(mapped[full], full);
+      assert.equal(mapped["2full"], other);
+    });
+
+    it("should build an index from a json file", async function () {
+      let root = makeRoot();
+
+      let dir1 = makeNode(D);
+      let dir2 = makeNode(D);
+      let dir3 = makeNode(D);
+      let dir4 = makeNode(D);
+      let file1 = makeNode(F);
+      let file2 = makeNode(F);
+      let file3 = makeNode(F);
 
       root.add([dir1, dir2]);
       dir1.add(file1);
@@ -507,12 +794,7 @@ describe("#Node", function () {
       dir3.add([dir4, file2]);
       dir4.add(file3);
 
-      let entry = setNewNodeVersion(
-        new Entry({ name: "Some name" }),
-        file1,
-        secrez
-      );
-      file1.move(entry);
+      file1.move(makeVersion(file1, "Some name"));
 
       let json = root.toCompressedJSON();
       let allFiles = root.getAllFiles();

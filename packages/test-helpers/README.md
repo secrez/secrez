@@ -6,6 +6,10 @@ This is a utils library for testing.
 
 ## History
 
+**2.0.7**
+
+- require Node.js 24.22.1 or later (`engines.node >=24.22.1`)
+
 **2.0.3**
 
 - add `fileCipherLegacy` test helpers (`encryptWithPassword`, `writeV1EncryptedFile`) for v1 `.secrez` export/import tests
@@ -30,9 +34,9 @@ This is a utils library for testing.
 ----------------------|---------|----------|---------|---------|----------------------
 File                  | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s    
 ----------------------|---------|----------|---------|---------|----------------------
-All files             |    10.8 |        2 |    7.82 |   11.25 |                      
- src                  |    14.4 |        0 |    5.55 |   16.98 |                      
-  index.js            |    14.4 |        0 |    5.55 |   16.98 | 19-159,172-221       
+All files             |      11 |     1.98 |    7.82 |   11.45 |                      
+ src                  |   15.38 |        0 |    5.55 |   18.01 |                      
+  index.js            |   15.38 |        0 |    5.55 |   18.01 | 21-167,180-229       
  src/lib              |   10.06 |     2.33 |    8.24 |   10.23 |                      
   Crypto0.js          |   63.63 |    28.57 |      50 |   63.63 | 23,27,37-46          
   DataCache0.js       |    8.23 |     1.85 |    9.09 |    8.33 | 10-149               

@@ -12,6 +12,13 @@ API documentation
 
 ## History
 
+**1.2.2**
+
+- accept the old `box$sign` public key and the new identity that starts with `v5$`
+- a `v5$` identity ends with a checksum of the preceding fields. A key without a matching checksum is refused
+- add ML-KEM-768 and ML-DSA-65 helpers, and derive the export wrap key from both shared secrets
+- require Node.js 24.22.1 or later (`engines.node >=24.22.1`)
+
 **1.1.0**
 
 - fix `boxDecrypt` to slice ciphertext using the decoded buffer length instead of the encoded string length; accept `Uint8Array` input like `decrypt()` (ENC-3)
@@ -41,17 +48,17 @@ API documentation
 ## Test coverage
 
 ```
-  37 passing (229ms)
+  41 passing (242ms)
   2 pending
 
-----------|---------|----------|---------|---------|-------------------
-File      | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s 
-----------|---------|----------|---------|---------|-------------------
-All files |   99.44 |    86.79 |     100 |   99.43 |                   
- index.js |   99.44 |    86.79 |     100 |   99.43 | 116               
-----------|---------|----------|---------|---------|-------------------
+----------|---------|----------|---------|---------|----------------------------------
+File      | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s                
+----------|---------|----------|---------|---------|----------------------------------
+All files |     100 |    91.53 |     100 |     100 |                                  
+ index.js |     100 |    91.53 |     100 |     100 | 35-46,79,108,119-138,218-222,247 
+----------|---------|----------|---------|---------|----------------------------------
 
-> @secrez/crypto@1.2.1 posttest /Users/francescosullo/Projects/Secrez/secrez/packages/crypto
+> @secrez/crypto@1.2.2 posttest /Users/francescosullo/Projects/Secrez/secrez/packages/crypto
 > nyc check-coverage --statements 99 --branches 85 --functions 99 --lines 99
 
 

@@ -57,6 +57,8 @@ describe("#ConfigUtils", function () {
 
     assert.isTrue(await ConfigUtils.deleteDataset(config, 1));
     assert.isFalse(await fs.pathExists(dataPath));
+    assert.isFalse(ConfigUtils.deleteDataset(config, 1));
+    assert.isFalse(ConfigUtils.deleteDataset(config, 0));
   });
 
   it("#getDatasetPath should get a dataset path", async function () {

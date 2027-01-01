@@ -60,6 +60,7 @@ class Prompt extends BasePrompt {
           message: options.message,
           default: options.content,
           choices: options.choices,
+          submitOnPaste: options.submitOnPaste === true,
           validate: (val) => {
             if (val) {
               if (val === exitCode) {

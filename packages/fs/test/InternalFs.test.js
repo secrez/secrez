@@ -165,7 +165,10 @@ describe("#InternalFs", function () {
         path: "/folder1",
         type: config.types.DIR,
       });
-      assert.equal(root.toCompressedJSON().c[0].v[0], "1");
+      assert.equal(
+        root.toCompressedJSON().c[0].v[0],
+        folder1.getFile().substring(0, 8)
+      );
       assert.equal(folder1.getName(), "folder1");
 
       let file1 = await internalFs.make({
@@ -176,7 +179,10 @@ describe("#InternalFs", function () {
       assert.equal(file1.getName(), "file1");
       assert.equal(file1.getContent(), "Password: 373u363y35e");
       // jlog(root.toCompressedJSON(null, 0))
-      assert.equal(root.toCompressedJSON().c[0].c[0].v[0], "2");
+      assert.equal(
+        root.toCompressedJSON().c[0].c[0].v[0],
+        file1.getFile().substring(0, 8)
+      );
 
       internalFs.tree.workingNode = folder1;
       let file2 = await internalFs.make({

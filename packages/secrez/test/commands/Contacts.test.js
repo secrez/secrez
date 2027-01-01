@@ -107,7 +107,8 @@ describe("#Contacts", function () {
     });
     inspect.restore();
     let output = inspect.output.map((e) => decolorize(e).replace(/ +/g, " "));
-    assert.equal(output[0], "user1\npublic key: " + publicKeys.user1);
+    assert.equal(output[0], "user1");
+    assert.equal(output[1], "user2");
   });
 
   it("should update a contact", async function () {
@@ -244,5 +245,122 @@ describe("#Contacts", function () {
       inspect,
       'The contact "user2" is already associated to this public key'
     );
+  });
+
+  it("should show details, copy, and read or write a key file", async function () {
+    await noPrint(
+      C.contacts.exec({
+        add: "user1",
+        publicKey: publicKeys.user1,
+      })
+    );
+
+    inspect = stdout.inspect();
+    await C.contacts.exec({
+      show: "user1",
+      details: true,
+    });
+    inspect.restore();
+    let output = inspect.output.map((e) => decolorize(e)).join("\n");
+    assert.isTrue(/checksum:/.test(output));
+
+    const keyPath = path.join(testDir, "user1.key");
+    inspect = stdout.inspect();
+    await C.contacts.exec({
+      copy: "user1",
+      path: keyPath,
+    });
+    inspect.restore();
+    assertConsole(inspect, "Wrote user1's public key to " + keyPath);
+    assert.equal((await fs.readFile(keyPath, "utf8")).trim(), publicKeys.user1);
+
+    const user2Key = path.join(testDir, "user2.key");
+    const user3Key = path.join(testDir, "user3.key");
+    await fs.writeFile(user2Key, publicKeys.user2 + "\n");
+    inspect = stdout.inspect();
+    await C.contacts.exec({
+      add: "user2",
+      path: user2Key,
+    });
+    inspect.restore();
+    assertConsole(
+      inspect,
+      'The contact "user2" has been added to your trusted contacts'
+    );
+
+    await fs.writeFile(user3Key, publicKeys.user3 + "\n");
+    inspect = stdout.inspect();
+    await C.contacts.exec({
+      update: "user2",
+      path: user3Key,
+    });
+    inspect.restore();
+    assertConsole(inspect, 'The contact "user2" has been updated');
+
+    inspect = stdout.inspect();
+    await C.contacts.exec({
+      copy: "user1",
+      path: keyPath,
+    });
+    inspect.restore();
+    assertConsole(inspect, `File "${keyPath}" already exists`);
+
+    inspect = stdout.inspect();
+    await C.contacts.exec({
+      add: "user4",
+      path: "missing.key",
+    });
+    inspect.restore();
+    assertConsole(inspect, 'File "missing.key" does not exist');
+
+    inspect = stdout.inspect();
+    await C.contacts.exec({
+      details: true,
+    });
+    inspect.restore();
+    assertConsole(
+      inspect,
+      'Use "contacts -s <name> --details" to list the key fields'
+    );
+
+    inspect = stdout.inspect();
+    await C.contacts.exec({
+      path: "user1.key",
+    });
+    inspect.restore();
+    assertConsole(
+      inspect,
+      'Use "contacts -a <name> -p <path>", "contacts -u <name> -p <path>", or "contacts -c <name> -p <path>"'
+    );
+
+    inspect = stdout.inspect();
+    await C.contacts.exec({
+      copy: "user1",
+    });
+    inspect.restore();
+    output = inspect.output.map((e) => decolorize(e)).join("\n");
+    assert.isTrue(
+      /Copied user1's public key to the clipboard/.test(output) ||
+        /Clipboard is not available/.test(output) ||
+        /headless/i.test(output)
+    );
+
+    assert.deepEqual(C.contacts.completeContactNames("us", "show"), [
+      "user1",
+      "user2",
+    ]);
+    assert.deepEqual(
+      C.contacts.completeContactNames(["user1", "us"], "rename"),
+      []
+    );
+  });
+
+  it("should say when the contact list is empty", async function () {
+    inspect = stdout.inspect();
+    await C.contacts.exec({
+      list: true,
+    });
+    inspect.restore();
+    assertConsole(inspect, "No contacts found");
   });
 });

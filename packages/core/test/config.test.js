@@ -24,6 +24,7 @@ describe("#config", function () {
     assert.equal(s.envPath, path.join(rootDir, "local/env.json"));
     assert.equal(s.keysPath, path.join(rootDir, "keys/default.json"));
     assert.equal(s.keysPathV4, path.join(rootDir, "keys/version4.json"));
+    assert.equal(s.keysPathV5, path.join(rootDir, "keys/version5.json"));
     assert.equal(s.otpPath, path.join(rootDir, "local/otp"));
   });
 });

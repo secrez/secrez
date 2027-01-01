@@ -20,6 +20,14 @@ API documentation
 
 ## History
 
+**2.0.3**
+
+- write `keys/version5.json` with ML-KEM-768 and ML-DSA-65. The password wrap stays the version 4 scrypt wrap
+- `getPublicKey()` returns the `v5$` identity with its checksum
+- a version 5 key file is valid only when both the Ed25519 signature and the ML-DSA-65 signature verify
+- wrap and unwrap an export file key for another account, and sign that export with both keys
+- require Node.js 24.22.1 or later (`engines.node >=24.22.1`)
+
 **1.1.0**
 
 - clear cryptographic secrets from memory on `signout` via `clearSecrets()` (best-effort buffer zeroing)
@@ -41,24 +49,24 @@ API documentation
 ## Test coverage
 
 ```
-  78 passing (485ms)
+  86 passing (1s)
 
-----------------------|---------|----------|---------|---------|----------------------
-File                  | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s    
-----------------------|---------|----------|---------|---------|----------------------
-All files             |   98.81 |    93.25 |   99.05 |   98.81 |                      
- src                  |    98.7 |     95.3 |   98.82 |   98.69 |                      
-  Entry.js            |     100 |    95.65 |     100 |     100 | 39                   
-  Secrez.js           |     100 |    97.77 |     100 |     100 | 274,403              
-  _Secrez.js          |   96.51 |    87.75 |   97.05 |   96.49 | 13,16-17,209,390-391 
-  accountKdf.js       |     100 |      100 |     100 |     100 |                      
-  otpCode.js          |     100 |      100 |     100 |     100 |                      
- src/config           |   99.22 |    85.18 |     100 |   99.22 |                      
-  ConfigUtils.js      |   98.61 |    84.84 |     100 |   98.61 | 145                  
-  VaultPermissions.js |     100 |    85.71 |     100 |     100 | 56,82,105            
-  booleans.js         |     100 |      100 |     100 |     100 |                      
-  index.js            |     100 |      100 |     100 |     100 |                      
-----------------------|---------|----------|---------|---------|----------------------
+----------------------|---------|----------|---------|---------|-------------------
+File                  | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s 
+----------------------|---------|----------|---------|---------|-------------------
+All files             |   99.55 |    94.11 |     100 |   99.55 |                   
+ src                  |   99.44 |    95.09 |     100 |   99.44 |                   
+  Entry.js            |     100 |    95.65 |     100 |     100 | 39                
+  Secrez.js           |     100 |    96.83 |     100 |     100 | 303,340,355,475   
+  _Secrez.js          |   98.61 |    91.02 |     100 |   98.61 | 13,16-17          
+  accountKdf.js       |     100 |      100 |     100 |     100 |                   
+  otpCode.js          |     100 |      100 |     100 |     100 |                   
+ src/config           |     100 |    89.65 |     100 |     100 |                   
+  ConfigUtils.js      |     100 |     90.9 |     100 |     100 | 106-111,162       
+  VaultPermissions.js |     100 |       88 |     100 |     100 | 59,85,108         
+  booleans.js         |     100 |      100 |     100 |     100 |                   
+  index.js            |     100 |      100 |     100 |     100 |                   
+----------------------|---------|----------|---------|---------|-------------------
 ```
 
 ## Copyright

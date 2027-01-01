@@ -3,6 +3,7 @@ const { chalk } = require("./utils/Logger");
 const Logger = require("./utils/Logger");
 const cliConfig = require("./cliConfig");
 const PreCommand = require("./PreCommand");
+const ContactManager = require("./utils/ContactManager");
 
 class Command extends PreCommand {
   constructor(prompt) {
@@ -63,6 +64,9 @@ class Command extends PreCommand {
           return datasetsInfo.map((e) => e.name);
         }
       }
+      if (completionType === "contact") {
+        return this.completeContactNames(options[currentOption], currentOption);
+      }
       if (
         (process.env.NODE_ENV === "test" && currentOption === "path") ||
         completionType === "file"
@@ -100,6 +104,34 @@ class Command extends PreCommand {
         return [];
       }
     };
+  }
+
+  completeContactNames(typed, currentOption) {
+    if (!this.secrez || !this.secrez.cache) {
+      return [];
+    }
+    // rename takes the current name, then a new name that is not a contact yet
+    if (
+      currentOption === "rename" &&
+      Array.isArray(typed) &&
+      typed.length > 1
+    ) {
+      return [];
+    }
+    let names = Object.keys(
+      new ContactManager(this.secrez.cache).get() || {}
+    ).sort();
+    let prefix = "";
+    let already = [];
+    if (Array.isArray(typed) && typed.length) {
+      prefix = typed[typed.length - 1] || "";
+      already = typed.slice(0, -1);
+    } else if (typeof typed === "string") {
+      prefix = typed;
+    }
+    return names.filter(
+      (name) => name.indexOf(prefix) === 0 && already.indexOf(name) === -1
+    );
   }
 
   threeRedDots(large) {

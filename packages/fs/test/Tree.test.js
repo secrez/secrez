@@ -2,6 +2,7 @@ const chai = require("chai");
 const assert = chai.assert;
 const fs = require("fs-extra");
 const path = require("path");
+const { Entry } = require("@secrez/core");
 const Secrez = require("@secrez/core").Secrez(Math.random());
 const Node = require("../src/Node");
 const Tree = require("../src/Tree");
@@ -304,6 +305,8 @@ describe("#Tree", function () {
       });
 
       assert.deepEqual(arr, ["/B/D/g", "/B/b", "/E/L/N", "/E/c"]);
+      assert.equal(tree.root.getChildFromPath("/E/F/d").getName(), "d");
+      assert.isFalse(tree.alerts.some((alert) => alert.includes("/REC_")));
 
       await internalFs.mountTrash();
       const deleteds = internalFs.trees[1].root.children;
@@ -515,6 +518,208 @@ describe("#Tree", function () {
 
       await internalFs.mountTree(2, true);
       assert.equal(internalFs.tree.name, "archive");
+    });
+  });
+
+  describe("index prefixes", function () {
+    let signedUp = false;
+
+    async function startTree() {
+      secrez = new Secrez();
+      await secrez.init(rootDir);
+      if (signedUp) {
+        await secrez.signin(password, iterations);
+      } else {
+        await secrez.signup(password, iterations);
+        signedUp = true;
+      }
+      internalFs = new InternalFs(secrez);
+      await internalFs.init();
+      tree = internalFs.tree;
+      return { secrez, tree, internalFs };
+    }
+
+    function indexTokens(json, tokens = []) {
+      for (let v of json.v || []) {
+        tokens.push(v);
+      }
+      for (let c of json.c || []) {
+        indexTokens(c, tokens);
+      }
+      return tokens;
+    }
+
+    function rewriteTokens(json, rewrite) {
+      if (json.v) {
+        json.v = json.v.map(rewrite);
+      }
+      for (let c of json.c || []) {
+        rewriteTokens(c, rewrite);
+      }
+      return json;
+    }
+
+    async function listIndexes(currentTree, currentSecrez) {
+      let files = await currentTree.getAllFiles();
+      let indexes = [];
+      for (let file of files) {
+        let [entry, decrypted] = await currentTree.decryptSecret(file);
+        if (decrypted.type === currentSecrez.config.types.ROOT) {
+          let content = await fs.readFile(
+            path.join(currentTree.dataPath, file),
+            "utf8"
+          );
+          entry.set({
+            encryptedContent: content.split("$")[0],
+          });
+          decrypted = currentSecrez.decryptEntry(entry);
+          indexes.push(decrypted);
+        }
+      }
+      indexes.sort(Node.sortEntry);
+      return indexes;
+    }
+
+    async function dropOlderIndexes(currentTree, currentSecrez) {
+      let indexes = await listIndexes(currentTree, currentSecrez);
+      for (let i = 1; i < indexes.length; i++) {
+        await currentTree.unsaveEntry(indexes[i]);
+      }
+      return indexes[0];
+    }
+
+    async function replaceIndex(currentTree, currentSecrez, indexEntry, json) {
+      await currentTree.unsaveEntry(indexEntry);
+      let rootEntry = currentTree.root.getEntry();
+      rootEntry.set({
+        name: indexEntry.name,
+        content: JSON.stringify(json),
+        preserveContent: true,
+      });
+      rootEntry = currentSecrez.encryptEntry(rootEntry);
+      await currentTree.saveEntry(rootEntry);
+    }
+
+    async function contentAt(currentTree, p) {
+      let node = currentTree.root.getChildFromPath(p);
+      return (await currentTree.getEntryDetails(node)).content;
+    }
+
+    async function listedContents(currentTree) {
+      let listed = currentTree.root.flat();
+      let result = [];
+      for (let p of Object.keys(listed)) {
+        if (p === "/") {
+          continue;
+        }
+        let node = currentTree.root.getChildFromPath(p);
+        if (Node.isFile(node)) {
+          result.push({
+            path: p,
+            name: node.getName(),
+            content: (await currentTree.getEntryDetails(node)).content,
+          });
+        }
+      }
+      return result;
+    }
+
+    beforeEach(async function () {
+      await fs.emptyDir(path.resolve(__dirname, "../tmp/test"));
+      signedUp = false;
+    });
+
+    it("should save 8-character prefixes in the index on disk", async function () {
+      let { secrez, tree, internalFs } = await startTree();
+      await internalFs.make({
+        path: "/A/a",
+        type: secrez.config.types.TEXT,
+        content: "some a",
+      });
+      await internalFs.make({
+        path: "/B/b",
+        type: secrez.config.types.TEXT,
+        content: "some b",
+      });
+      await internalFs.change({
+        path: "/B/b",
+        newPath: "/B/b",
+        content: "some new b",
+      });
+
+      let indexes = await listIndexes(tree, secrez);
+      let json = JSON.parse(indexes[0].content);
+      let tokens = indexTokens(json);
+      let secretFiles = (await tree.getAllFiles()).filter(
+        (file) => !file.startsWith(String(secrez.config.types.ROOT))
+      );
+
+      assert.isAbove(tokens.length, 3);
+      for (let token of tokens) {
+        assert.equal(token.length, Node.INDEX_PREFIX_SIZE);
+        let hits = secretFiles.filter((file) => file.indexOf(token) === 0);
+        assert.equal(hits.length, 1);
+      }
+    });
+
+    it("should load a vault whose index still uses short prefixes", async function () {
+      let { secrez, tree, internalFs } = await startTree();
+      await internalFs.make({
+        path: "/A/a",
+        type: secrez.config.types.TEXT,
+        content: "some a",
+      });
+      await internalFs.make({
+        path: "/B/b",
+        type: secrez.config.types.TEXT,
+        content: "some b",
+      });
+
+      let indexEntry = await dropOlderIndexes(tree, secrez);
+      let json = JSON.parse(indexEntry.content);
+      let secretFiles = (await tree.getAllFiles()).filter(
+        (file) => !file.startsWith(String(secrez.config.types.ROOT))
+      );
+      let minSize = tree.root.calculateMinSize(secretFiles);
+      rewriteTokens(json, (token) => token.substring(0, minSize));
+      await replaceIndex(tree, secrez, indexEntry, json);
+
+      let tmp = await startTree();
+      assert.equal(await contentAt(tmp.tree, "/A/a"), "some a");
+      assert.equal(await contentAt(tmp.tree, "/B/b"), "some b");
+      assert.equal(tmp.tree.alerts.length, 0);
+      assert.isFalse(
+        Object.values(tmp.tree.root.children).some((child) =>
+          /^REC_/.test(child.getName())
+        )
+      );
+    });
+
+    it("should keep the original paths when an old short prefix later matches two files", async function () {
+      let { secrez, tree, internalFs } = await startTree();
+      await internalFs.make({
+        path: "/keep",
+        type: secrez.config.types.TEXT,
+        content: "keep me",
+      });
+      await internalFs.make({
+        path: "/other",
+        type: secrez.config.types.TEXT,
+        content: "other",
+      });
+
+      let indexEntry = await dropOlderIndexes(tree, secrez);
+      let json = JSON.parse(indexEntry.content);
+      rewriteTokens(json, () => "2");
+      await replaceIndex(tree, secrez, indexEntry, json);
+
+      let tmp = await startTree();
+      let listed = await listedContents(tmp.tree);
+      let keep = listed.find((entry) => entry.name === "keep");
+      let other = listed.find((entry) => entry.name === "other");
+      assert.equal(keep.content, "keep me");
+      assert.equal(other.content, "other");
+      assert.equal(listed.length, 2);
     });
   });
 });

@@ -188,6 +188,7 @@ class Prompt {
       mask: question.mask === true,
       defaultValue: question.default,
       validate: question.validate,
+      submitOnPaste: question.submitOnPaste === true,
     });
   }
 

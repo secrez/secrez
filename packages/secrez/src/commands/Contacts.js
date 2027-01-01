@@ -1,10 +1,26 @@
 const Crypto = require("@secrez/crypto");
 const chalk = require("chalk");
 const ContactManager = require("../utils/ContactManager");
+const { writeClipboard } = require("../utils/clipboard");
+const { formatPublicKeyDetails } = require("../utils/publicKeyDetails");
+const {
+  readPublicKeyFile,
+  writePublicKeyFile,
+} = require("../utils/publicKeyFile");
+
+function normalizePublicKey(value) {
+  return String(value || "")
+    .trim()
+    .replace(/^public key:\s*/i, "")
+    .replace(/\s+/g, "");
+}
 
 class Contacts extends require("../Command") {
   setHelpAndCompletion() {
     this.cliConfig.completion.contacts = {
+      _func: this.selfCompletion(this, {
+        external: true,
+      }),
       _self: this,
     };
     this.cliConfig.completion.help.contacts = true;
@@ -29,22 +45,48 @@ class Contacts extends require("../Command") {
         name: "update",
         alias: "u",
         type: String,
+        completionType: "contact",
+        isCompletable: true,
       },
       {
         name: "delete",
         alias: "d",
         type: String,
+        completionType: "contact",
+        isCompletable: true,
       },
       {
         name: "rename",
         alias: "r",
         type: String,
         multiple: true,
+        completionType: "contact",
+        isCompletable: true,
       },
       {
         name: "show",
         alias: "s",
         type: String,
+        completionType: "contact",
+        isCompletable: true,
+      },
+      {
+        name: "copy",
+        alias: "c",
+        type: String,
+        completionType: "contact",
+        isCompletable: true,
+      },
+      {
+        name: "details",
+        type: Boolean,
+      },
+      {
+        name: "path",
+        completionType: "file",
+        alias: "p",
+        type: String,
+        isCompletable: true,
       },
     ];
   }
@@ -57,11 +99,25 @@ class Contacts extends require("../Command") {
           "contacts -a pan",
           "adds a new trusted contact pan, asking for his public key",
         ],
+        [
+          "contacts -a pan -p pan.key",
+          "adds pan reading the public key from a file in the external directory",
+        ],
         ["contacts -u pan", "updates a contact"],
+        [
+          "contacts -u pan -p pan.key",
+          "updates pan reading the public key from a file in the external directory",
+        ],
         ["contacts -s pan", "returns pan's public key"],
+        ["contacts -s pan --details", "lists the fields of pan's public key"],
+        ["contacts -c pan", "copies pan's public key to the clipboard"],
+        [
+          "contacts -c pan -p pan.key",
+          "writes pan's public key to a file in the external directory",
+        ],
         ["contacts -d ema", "deletes ema's data"],
         ["contacts -r ema joe", "renames ema"],
-        ["contacts", "listed all trusted contacts"],
+        ["contacts", "lists the contact names"],
       ],
     };
   }
@@ -84,18 +140,22 @@ class Contacts extends require("../Command") {
       throw new Error(`A contact named "${name}" already exists`);
     }
     let publicKey;
-    if (process.env.NODE_ENV === "test") {
+    if (options.path) {
+      publicKey = await readPublicKeyFile(this.externalFs, options.path);
+    } else if (process.env.NODE_ENV === "test") {
       publicKey = options.publicKey;
     } else {
-      publicKey = await this.useInput(
-        Object.assign(options, {
-          message: `Paste ${name}'s public key`,
-        })
-      );
+      publicKey = await this.useInput({
+        name: "public key",
+        message: `Paste ${name}'s public key`,
+        type: "password",
+        submitOnPaste: true,
+      });
       if (!publicKey) {
         throw new Error("Operation canceled");
       }
     }
+    publicKey = normalizePublicKey(publicKey);
     if (!Crypto.isValidSecrezPublicKey(publicKey)) {
       throw new Error("The public key is not a valid one");
     }
@@ -129,20 +189,27 @@ class Contacts extends require("../Command") {
       throw new Error("Contact not found");
     }
     let publicKey;
-    if (process.env.NODE_ENV === "test") {
+    if (options.path) {
+      publicKey = await readPublicKeyFile(this.externalFs, options.path);
+    } else if (process.env.NODE_ENV === "test") {
       publicKey = options.publicKey;
     } else {
-      publicKey = await this.useInput(
-        Object.assign(options, {
-          message: `Paste ${name}'s public key`,
-        })
-      );
+      publicKey = await this.useInput({
+        name: "public key",
+        message: `Paste ${name}'s public key`,
+        type: "password",
+        submitOnPaste: true,
+      });
       if (!publicKey) {
         throw new Error("Operation canceled");
       }
     }
     if (!publicKey) {
       publicKey = JSON.parse(existingDataIfSo.content).publicKey;
+    }
+    publicKey = normalizePublicKey(publicKey);
+    if (!Crypto.isValidSecrezPublicKey(publicKey)) {
+      throw new Error("The public key is not a valid one");
     }
     this.checkIfAlreadyExists(name, publicKey, true);
     if (existingDataIfSo) {
@@ -196,13 +263,39 @@ class Contacts extends require("../Command") {
   }
 
   formatContact(l) {
-    let result = [
+    return [
       chalk.bold(l[0]),
       "\n",
       chalk.grey("public key: "),
       l[1].publicKey,
-    ];
-    return result.join("");
+    ].join("");
+  }
+
+  formatContactDetails(l) {
+    return [chalk.bold(l[0]), formatPublicKeyDetails(l[1].publicKey)].join(
+      "\n"
+    );
+  }
+
+  async copyPublicKey(options) {
+    let contact = options.copy;
+    let content = ((await this.contactManager.get()[contact]) || {}).content;
+    if (!content) {
+      throw new Error(
+        `A contact named "${contact}" is not in your trusted circle`
+      );
+    }
+    content = JSON.parse(content);
+    if (options.path) {
+      await writePublicKeyFile(
+        this.externalFs,
+        options.path,
+        content.publicKey
+      );
+      return `Wrote ${contact}'s public key to ${options.path}`;
+    }
+    await writeClipboard(content.publicKey);
+    return `Copied ${contact}'s public key to the clipboard`;
   }
 
   async show(options) {
@@ -214,25 +307,28 @@ class Contacts extends require("../Command") {
       );
     }
     content = JSON.parse(content);
-    return options.asIs
-      ? Object.assign(content, { contact })
-      : this.formatContact([contact, content]);
+    if (options.asIs) {
+      return Object.assign(content, { contact });
+    }
+    if (options.details) {
+      return this.formatContactDetails([contact, content]);
+    }
+    return this.formatContact([contact, content]);
   }
 
   async contacts(options) {
     if (!this.contactManager) {
       this.contactManager = new ContactManager(this.secrez.cache);
     }
-    if (options.list) {
+    if (options.copy) {
+      return this.copyPublicKey(options);
+    } else if (options.list) {
       let contacts = await this.list(options);
       if (options.asIs) {
         return contacts;
       }
       if (contacts.length) {
-        for (let i = 0; i < contacts.length; i++) {
-          contacts[i] = this.formatContact(contacts[i]);
-        }
-        return contacts;
+        return contacts.map((contact) => chalk.bold(contact[0]));
       } else {
         return "No contacts found";
       }
@@ -260,6 +356,16 @@ class Contacts extends require("../Command") {
         options.list = true;
       }
       this.validate(options);
+      if (options.details && !options.show) {
+        throw new Error(
+          'Use "contacts -s <name> --details" to list the key fields'
+        );
+      }
+      if (options.path && !options.add && !options.update && !options.copy) {
+        throw new Error(
+          'Use "contacts -a <name> -p <path>", "contacts -u <name> -p <path>", or "contacts -c <name> -p <path>"'
+        );
+      }
 
       // Check for git conflicts before adding/updating/deleting contacts
       if (options.add || options.update || options.delete || options.rename) {

@@ -52,8 +52,8 @@ class Ls extends require("../Command") {
         [
           "ls -l",
           "Shows details:",
-          "size, creation date, last update date,",
-          " number of versions and name",
+          "total number of entries, size, creation date,",
+          " last update date, number of versions and name",
         ],
         ["ls -al", "Includes hidden files"],
         ["ls -o d", "Lists only the directories"],
@@ -172,7 +172,7 @@ class Ls extends require("../Command") {
       if (list.length) {
         this.Logger.reset(
           options.list
-            ? list.join("\n")
+            ? ["total " + list.length].concat(list).join("\n")
             : this.prompt.commandPrompt.formatList(
                 list,
                 26,

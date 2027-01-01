@@ -6,7 +6,11 @@ function listen(input, onKey) {
   // that was just submitted. Drop those keypresses before accepting input.
   let dropReplay = input && input.isTTY === true;
   const accept = (str, key) => {
-    if (dropReplay) return;
+    if (dropReplay) {
+      const name = key && key.name;
+      if (name !== "paste-start" && name !== "paste-end") return;
+      dropReplay = false;
+    }
     onKey(str, key);
   };
   if (input && typeof input.setRawMode === "function") {

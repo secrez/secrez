@@ -44,6 +44,7 @@ module.exports = function () {
         return false;
       }
       return (
+        (await fs.pathExists(this.config.keysPathV5)) ||
         (await fs.pathExists(this.config.keysPathV4)) ||
         (await fs.pathExists(this.config.keysPath))
       );
@@ -65,7 +66,7 @@ module.exports = function () {
     }
 
     // Version 3 signup, kept so a vault can be opened and migrated.
-    // New accounts use signup(), which writes version 4.
+    // New accounts use signup(), which writes version 5.
     async signupV3(password, iterations) {
       if (!this.config || !this.config.keysPath) {
         throw new Error("Secrez not initiated");
@@ -101,6 +102,7 @@ module.exports = function () {
       const { sign, box, key, hash } = await _secrez.signup();
       sign.alg = "ed25519";
       box.alg = "x25519";
+      const exchange = _secrez.addExchangeKeys();
       this.masterKeyHash = hash;
       this.keyMigrated = false;
       const data = Object.assign(
@@ -108,17 +110,19 @@ module.exports = function () {
           id,
           sign,
           box,
+          kem: exchange.kem,
+          pqsign: exchange.pqsign,
           key,
           hash,
           when: _secrez.encrypt(Date.now().toString()),
-          version: 4,
+          version: 5,
           kdf,
           cipher: "xsalsa20-poly1305",
         },
         extras
       );
       _secrez.setConf(
-        await this.signAndSave(data, this.config.keysPathV4),
+        await this.signAndSave(data, this.config.keysPathV5),
         DO_NOT_VERIFY
       );
     }
@@ -128,11 +132,20 @@ module.exports = function () {
         throw new Error("Secrez not initiated");
       }
       this.keyMigrated = false;
+      this.keyMigratedFrom = undefined;
+      if (await fs.pathExists(this.config.keysPathV5)) {
+        const conf = JSON.parse(
+          await fs.readFile(this.config.keysPathV5, "utf8")
+        );
+        return this.signinWithConf(conf, password, { version: 5 });
+      }
       if (await fs.pathExists(this.config.keysPathV4)) {
         const conf = JSON.parse(
           await fs.readFile(this.config.keysPathV4, "utf8")
         );
-        return this.signinWithConf(conf, password, { version: 4 });
+        await this.signinWithConf(conf, password, { version: 4 });
+        await this.migrateToV5();
+        return 0;
       }
       if (!(await fs.pathExists(this.config.keysPath))) {
         throw new Error("Account not set yet");
@@ -151,13 +164,14 @@ module.exports = function () {
         iterations,
       });
       await this.migrateToV4();
+      await this.migrateToV5();
       return 0;
     }
 
     async signinWithConf(conf, password, options) {
       const data = conf.data;
       _secrez = new _Secrez(this);
-      if (options.version === 4) {
+      if (options.version === 4 || options.version === 5) {
         await _secrez.initV4(password, data.kdf);
       } else {
         await _secrez.init(password, options.iterations);
@@ -176,6 +190,17 @@ module.exports = function () {
       await this.writeKeyFile(this.config.keysPathV4, conf);
       _secrez.setConf(conf, DO_NOT_VERIFY);
       this.keyMigrated = true;
+      this.keyMigratedFrom = 3;
+    }
+
+    async migrateToV5() {
+      const conf = _secrez.migrateToV5();
+      await this.writeKeyFile(this.config.keysPathV5, conf);
+      _secrez.setConf(conf, DO_NOT_VERIFY);
+      this.keyMigrated = true;
+      if (!this.keyMigratedFrom) {
+        this.keyMigratedFrom = 4;
+      }
     }
 
     async listOtpFiles() {
@@ -225,16 +250,17 @@ module.exports = function () {
       if (!this.config || !this.config.keysPath) {
         throw new Error("Secrez not initiated");
       }
-      if (!(await fs.pathExists(this.config.keysPathV4))) {
+      const keyPath = (await fs.pathExists(this.config.keysPathV5))
+        ? this.config.keysPathV5
+        : this.config.keysPathV4;
+      if (!(await fs.pathExists(keyPath))) {
         throw new Error("A one-time code needs a version 4 key");
       }
       const files = await this.listOtpFiles();
       if (!files.length) {
         throw new Error("No one-time codes are available");
       }
-      const conf = JSON.parse(
-        await fs.readFile(this.config.keysPathV4, "utf8")
-      );
+      const conf = JSON.parse(await fs.readFile(keyPath, "utf8"));
       _secrez = new _Secrez(this);
       let matched = null;
       for (const file of files) {
@@ -254,6 +280,9 @@ module.exports = function () {
       }
       this.setMasterKeyHash(conf, conf.data.hash);
       await fs.remove(matched);
+      if (conf.data.version !== 5) {
+        await this.migrateToV5();
+      }
       return 0;
     }
 
@@ -290,16 +319,25 @@ module.exports = function () {
 
     getPublicKey() {
       this.assertLoggedIn();
-      return (
-        _secrez.conf.data.box.publicKey + "$" + _secrez.conf.data.sign.publicKey
-      );
+      const data = _secrez.conf.data;
+      if (data.version === 5) {
+        return Crypto.formatV5PublicKey(
+          data.box.publicKey,
+          data.sign.publicKey,
+          data.kem.publicKey,
+          data.pqsign.publicKey
+        );
+      }
+      return data.box.publicKey + "$" + data.sign.publicKey;
     }
 
     async readConf() {
       if (!this.config || !this.config.keysPath) {
         throw new Error("Secrez not initiated");
       }
-      const filePath = (await fs.pathExists(this.config.keysPathV4))
+      const filePath = (await fs.pathExists(this.config.keysPathV5))
+        ? this.config.keysPathV5
+        : (await fs.pathExists(this.config.keysPathV4))
         ? this.config.keysPathV4
         : this.config.keysPath;
       if (await fs.pathExists(filePath)) {
@@ -312,7 +350,11 @@ module.exports = function () {
     async upgradeAccount(password, iterations) {
       let data = await _secrez.changePassword(password, iterations);
       const filePath =
-        data.version === 4 ? this.config.keysPathV4 : this.config.keysPath;
+        data.version === 5
+          ? this.config.keysPathV5
+          : data.version === 4
+          ? this.config.keysPathV4
+          : this.config.keysPath;
       _secrez.setConf(await this.signAndSave(data, filePath), DO_NOT_VERIFY);
     }
 
@@ -380,6 +422,36 @@ module.exports = function () {
     encryptSharedData(data, publicKey) {
       this.assertLoggedIn();
       return _secrez.encryptShared(data, publicKey);
+    }
+
+    wrapExportKey(fileKey, recipientIdentity) {
+      this.assertLoggedIn();
+      return _secrez.wrapExportKey(fileKey, recipientIdentity);
+    }
+
+    unwrapExportKey(slot) {
+      this.assertLoggedIn();
+      return _secrez.unwrapExportKey(slot);
+    }
+
+    signExport(payload) {
+      this.assertLoggedIn();
+      return _secrez.signExport(payload);
+    }
+
+    verifyExport(payload, signature, pqSignature, senderIdentity) {
+      const parsed = Crypto.parsePublicIdentity(senderIdentity);
+      if (!parsed || parsed.version !== 5) {
+        return false;
+      }
+      try {
+        return (
+          Crypto.verifySignature(payload, signature, parsed.sign) &&
+          Crypto.verifyMlDsa(payload, pqSignature, parsed.pqsign)
+        );
+      } catch (e) {
+        return false;
+      }
     }
 
     decryptSharedData(encryptedData, publicKey) {

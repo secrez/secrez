@@ -1,6 +1,6 @@
 {
   "name": "@secrez/prompt",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "license": "MIT",
   "publishConfig": {
     "access": "public"
@@ -35,6 +35,6 @@
     "email": "francesco@sullo.co"
   },
   "engines": {
-    "node": ">=22.23.4"
+    "node": ">=24.22.1"
   }
 }

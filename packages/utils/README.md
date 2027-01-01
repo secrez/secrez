@@ -6,6 +6,10 @@ This is a utils library used by other packages in the @secrez suite.
 
 ## History
 
+**1.1.4**
+
+- require Node.js 24.22.1 or later (`engines.node >=24.22.1`)
+
 **1.1.0**
 
 - implement `secureCompare` with `crypto.timingSafeEqual` for constant-time comparison (PWD-3)
@@ -22,7 +26,7 @@ This is a utils library used by other packages in the @secrez suite.
 ## Test coverage
 
 ```
-  39 passing (131ms)
+  39 passing (127ms)
 
 -------------|---------|----------|---------|---------|------------------------
 File         | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s      

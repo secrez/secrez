@@ -57,7 +57,7 @@ class Conf extends require("../Command") {
   async showConf(options) {
     this.Logger.reset(chalk.grey("Container: ") + this.secrez.config.container);
     const data = this.secrez.getConf().data;
-    if (data.version === 4 && data.kdf) {
+    if ((data.version === 4 || data.version === 5) && data.kdf) {
       this.Logger.reset(
         chalk.grey("KDF: ") +
           `${data.kdf.name} N=${data.kdf.N} r=${data.kdf.r} p=${data.kdf.p}`

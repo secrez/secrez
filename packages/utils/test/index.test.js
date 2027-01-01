@@ -4,7 +4,7 @@ const utils = require("../src");
 const { UglyDate } = require("../src");
 const path = require("path");
 const fs = require("fs-extra");
-const { assertThrow } = require("@secrez/test-helpers");
+const { assertThrow, noPrint } = require("@secrez/test-helpers");
 
 const { yml, yml2 } = require("./fixtures");
 
@@ -56,11 +56,11 @@ describe("#utils from core", function () {
 
     it("should not wait if the parameter is invalid", async function () {
       let now = Date.now();
-      await utils.sleep(-100);
+      await noPrint(utils.sleep(-100), { stderr: true });
       let diff = Date.now() - now;
       assert.isTrue(diff < 5);
       now = Date.now();
-      await utils.sleep("some string");
+      await noPrint(utils.sleep("some string"), { stderr: true });
       diff = Date.now() - now;
       assert.isTrue(diff < 5);
     });

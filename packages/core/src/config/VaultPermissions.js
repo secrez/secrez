@@ -47,7 +47,10 @@ class VaultPermissions {
     let probePath = config.container;
     let expectDir = true;
 
-    if (config.keysPathV4 && (await fs.pathExists(config.keysPathV4))) {
+    if (config.keysPathV5 && (await fs.pathExists(config.keysPathV5))) {
+      probePath = config.keysPathV5;
+      expectDir = false;
+    } else if (config.keysPathV4 && (await fs.pathExists(config.keysPathV4))) {
       probePath = config.keysPathV4;
       expectDir = false;
     } else if (await fs.pathExists(config.keysPath)) {

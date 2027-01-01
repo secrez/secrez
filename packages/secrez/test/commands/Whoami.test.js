@@ -66,4 +66,31 @@ describe("#Whoami", function () {
     assert.equal(output.length, 1);
     assert.equal(output[0], "Public key: " + secrez.getPublicKey());
   });
+
+  it("should list the key fields and write the key to a file", async function () {
+    inspect = stdout.inspect();
+    await C.whoami.exec({ details: true });
+    inspect.restore();
+    let output = inspect.output.map((e) => decolorize(e)).join("\n");
+    assert.isTrue(/checksum:/.test(output));
+
+    const keyPath = path.resolve(__dirname, "../../tmp/test/me.key");
+    inspect = stdout.inspect();
+    await C.whoami.exec({ path: keyPath });
+    inspect.restore();
+    assert.equal(
+      (await fs.readFile(keyPath, "utf8")).trim(),
+      secrez.getPublicKey()
+    );
+
+    inspect = stdout.inspect();
+    await C.whoami.exec({ copy: true });
+    inspect.restore();
+    output = inspect.output.map((e) => decolorize(e)).join("\n");
+    assert.isTrue(
+      /Copied your public key to the clipboard/.test(output) ||
+        /Clipboard is not available/.test(output) ||
+        /headless/i.test(output)
+    );
+  });
 });

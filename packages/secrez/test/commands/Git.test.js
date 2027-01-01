@@ -302,6 +302,9 @@ describe("#Git", function () {
       ? inspect.output.map((e) => decolorize(e))[0].split("\n")
       : [];
     for (let i = 0; i < lsLines.length; i++) {
+      if (/^total /.test(lsLines[i])) {
+        continue;
+      }
       let cols = lsLines[i].split(/ +/);
       let file = cols[cols.length - 1];
       if (file) {

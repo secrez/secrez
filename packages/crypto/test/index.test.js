@@ -449,4 +449,142 @@ describe("#Crypto", function () {
       }
     });
   });
+
+  describe("#v5 identity and post-quantum keys", function () {
+    function makeV5Key() {
+      const boxPair = Crypto.generateBoxKeyPair();
+      const signPair = Crypto.generateSignatureKeyPair();
+      const kemPair = Crypto.generateMlKemKeyPair();
+      const pqPair = Crypto.generateMlDsaKeyPair();
+      return Crypto.formatV5PublicKey(
+        Crypto.bs64.encode(boxPair.publicKey),
+        Crypto.bs64.encode(signPair.publicKey),
+        kemPair.publicKey,
+        pqPair.publicKey
+      );
+    }
+
+    it("should format and parse a v5 public key", function () {
+      const publicKey = makeV5Key();
+      const parsed = Crypto.parsePublicIdentity(publicKey);
+      assert.equal(parsed.version, 5);
+      assert.equal(parsed.raw, publicKey);
+      assert.isTrue(Crypto.isValidSecrezPublicKey(publicKey));
+      assert.isTrue(Crypto.isExchangePublicKey(publicKey));
+      assert.equal(
+        Crypto.exportShortId(publicKey),
+        Crypto.b64Hash(publicKey, 16)
+      );
+      assert.equal(
+        Crypto.getBoxPublicKeyFromSecretPublicKey(publicKey).toString(),
+        parsed.box.toString()
+      );
+      assert.equal(
+        Crypto.getSignPublicKeyFromSecretPublicKey(publicKey).toString(),
+        parsed.sign.toString()
+      );
+    });
+
+    it("should reject incomplete or damaged identities", function () {
+      const boxPair = Crypto.generateBoxKeyPair();
+      const signPair = Crypto.generateSignatureKeyPair();
+      const oldKey =
+        Crypto.bs64.encode(boxPair.publicKey) +
+        "$" +
+        Crypto.bs64.encode(signPair.publicKey);
+      const publicKey = makeV5Key();
+      const parts = publicKey.split("$");
+
+      assert.isNull(Crypto.parsePublicIdentity(null));
+      assert.isNull(Crypto.parsePublicIdentity("not-a-key"));
+      assert.isNull(
+        Crypto.parsePublicIdentity(
+          Crypto.bs64.encode(boxPair.publicKey) + "$!!!!"
+        )
+      );
+      assert.isNull(
+        Crypto.parsePublicIdentity(
+          Crypto.bs64.encode(new Uint8Array(16)) +
+            "$" +
+            Crypto.bs64.encode(signPair.publicKey)
+        )
+      );
+      assert.isFalse(Crypto.isExchangePublicKey(oldKey));
+      assert.equal(
+        Crypto.exportShortId(oldKey),
+        oldKey.split("$")[0].substring(0, 16)
+      );
+      assert.isNull(Crypto.getSignPublicKeyFromSecretPublicKey("bad"));
+      assert.isNull(Crypto.getBoxPublicKeyFromSecretPublicKey("bad"));
+
+      parts[5] = "aaaaaaaaaaaaaaaa";
+      assert.isNull(Crypto.parsePublicIdentity(parts.join("$")));
+
+      const broken = publicKey.split("$");
+      broken[3] = "";
+      const body = broken.slice(0, 5).join("$");
+      broken[5] = Crypto.v5PublicKeyChecksum(body);
+      assert.isNull(Crypto.parsePublicIdentity(broken.join("$")));
+
+      try {
+        Crypto.exportShortId("bad");
+        assert.fail("invalid key");
+      } catch (e) {
+        assert.equal(e.message, "The public key is not a valid one");
+      }
+    });
+
+    it("should encapsulate, sign, and derive the export wrap key", function () {
+      const kemPair = Crypto.generateMlKemKeyPair();
+      const pqPair = Crypto.generateMlDsaKeyPair();
+      const encapsulated = Crypto.encapsulateMlKem(kemPair.publicKey);
+      const opened = Crypto.decapsulateMlKem(
+        kemPair.secretKey,
+        encapsulated.ciphertext
+      );
+      assert.equal(
+        Buffer.from(opened).toString("hex"),
+        Buffer.from(encapsulated.sharedKey).toString("hex")
+      );
+
+      const signature = Crypto.signMlDsa("payload", pqPair.secretKey);
+      assert.isTrue(Crypto.verifyMlDsa("payload", signature, pqPair.publicKey));
+      assert.isFalse(Crypto.verifyMlDsa("other", signature, pqPair.publicKey));
+
+      const boxPair = Crypto.generateBoxKeyPair();
+      const ephemeral = Crypto.generateBoxKeyPair();
+      const shared = Crypto.getSharedSecret(
+        boxPair.publicKey,
+        ephemeral.secretKey
+      );
+      const wrapKey = Crypto.deriveExportWrapKey(
+        shared,
+        encapsulated.sharedKey,
+        Crypto.bs64.encode(ephemeral.publicKey),
+        kemPair.publicKey,
+        encapsulated.ciphertext
+      );
+      const again = Crypto.deriveExportWrapKey(
+        shared,
+        opened,
+        Crypto.bs64.encode(ephemeral.publicKey),
+        kemPair.publicKey,
+        encapsulated.ciphertext
+      );
+      assert.equal(wrapKey.length, 32);
+      assert.equal(
+        Buffer.from(wrapKey).toString("hex"),
+        Buffer.from(again).toString("hex")
+      );
+    });
+
+    it("should reject invalid scrypt parameters", function () {
+      try {
+        Crypto.scryptKey("password", "salt", { N: 1024, r: 0, p: 1 });
+        assert.fail("invalid r");
+      } catch (e) {
+        assert.equal(e.message, "Invalid scrypt parameters");
+      }
+    });
+  });
 });

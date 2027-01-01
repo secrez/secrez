@@ -113,6 +113,43 @@ describe("@secrez/prompt", function () {
     track(prompt);
   });
 
+  it("should submit a pasted password without enter", async function () {
+    const { input, prompt } = harness();
+    const pending = prompt.ask([
+      {
+        type: "password",
+        name: "key",
+        message: "Paste",
+        submitOnPaste: true,
+      },
+    ]);
+    press(input, "return");
+    press(input, "paste-start");
+    press(input, "paste", { str: "v5$abc\n" });
+    press(input, "paste-end");
+    const answers = await pending;
+    assert.equal(answers.key, "v5$abc");
+    track(prompt);
+  });
+
+  it("should submit a long paste when the paste end never arrives", async function () {
+    const { input, prompt } = harness();
+    const pending = prompt.ask([
+      {
+        type: "password",
+        name: "key",
+        message: "Paste",
+        submitOnPaste: true,
+      },
+    ]);
+    const pasted = "v".repeat(90);
+    press(input, "paste-start");
+    press(input, "paste", { str: pasted });
+    const answers = await pending;
+    assert.equal(answers.key, pasted);
+    track(prompt);
+  });
+
   it("should hide a password", async function () {
     const { input, chunks, prompt } = harness();
     const pending = prompt.ask([
