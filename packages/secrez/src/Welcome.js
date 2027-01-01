@@ -131,7 +131,7 @@ Thanks.`);
     const diskHas = await fs.pathExists(this.secrez.config.keysPathV4);
     if (headHas && !diskHas) {
       Logger.yellow(
-        'keys/version4.json is already in this commit, but it is missing from the working tree. Restore it with "git checkout HEAD -- keys/version4.json", then start Secrez again. Secrez will not write a second key file.'
+        'keys/version4.json is already in this commit, but it is missing from the working tree. The repo has uncommitted changes. Commit them before starting Secrez again. Restore the file with "git checkout HEAD -- keys/version4.json" if you still need it. Secrez will not write a second key file.'
       );
       // eslint-disable-next-line no-process-exit
       process.exit(0);
@@ -163,7 +163,7 @@ Thanks.`);
     const diskHas = await fs.pathExists(this.secrez.config.keysPathV5);
     if (headHas && !diskHas) {
       Logger.yellow(
-        'keys/version5.json is already in this commit, but it is missing from the working tree. Restore it with "git checkout HEAD -- keys/version5.json", then start Secrez again. Secrez will not write a second key file.'
+        'keys/version5.json is already in this commit, but it is missing from the working tree. The repo has uncommitted changes. Commit them before starting Secrez again. Restore the file with "git checkout HEAD -- keys/version5.json" if you still need it. Secrez will not write a second key file.'
       );
       // eslint-disable-next-line no-process-exit
       process.exit(0);

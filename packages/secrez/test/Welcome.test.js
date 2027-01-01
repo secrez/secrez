@@ -401,6 +401,8 @@ describe("#Welcome", function () {
         process.exit = originalExit;
       }
       assertConsole(inspect, "git checkout HEAD -- keys/version4.json", true);
+      assertConsole(inspect, "The repo has uncommitted changes", true);
+      assertConsole(inspect, "Commit them before starting Secrez again", true);
       assert.isFalse(await fs.pathExists(keyPath));
     });
 

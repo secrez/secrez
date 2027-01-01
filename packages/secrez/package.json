@@ -1,6 +1,6 @@
 {
   "name": "secrez",
-  "version": "2.3.0-beta.1",
+  "version": "2.3.0-beta.2",
   "license": "MIT",
   "scripts": {
     "dev": "cross-env NODE_ENV=dev bin/secrez.js -c `pwd`/tmp/secrez-dev -l `pwd`/tmp",
