@@ -33,6 +33,7 @@ checkAndGetCoverage("eth");
 checkAndGetCoverage("core");
 checkAndGetCoverage("fs");
 checkAndGetCoverage("prompt");
+checkAndGetCoverage("chat");
 checkAndGetCoverage("secrez");
 
 if (!changes) {

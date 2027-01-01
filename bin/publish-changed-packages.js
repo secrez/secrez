@@ -37,6 +37,7 @@ checkIfMustBePublished("eth", "@secrez");
 checkIfMustBePublished("core", "@secrez");
 checkIfMustBePublished("fs", "@secrez");
 checkIfMustBePublished("prompt", "@secrez");
+checkIfMustBePublished("chat", "@secrez");
 // the deployed version is latest one
 // checkIfMustBePublished('migrate', '@secrez')
 checkIfMustBePublished("secrez");
