@@ -27,7 +27,7 @@ module.exports = function () {
 
     getSharedKey(publicKey) {
       if (!__.sharedKeys[publicKey]) {
-        let publicKeyArr = Crypto.bs64.decode(publicKey.split("$")[0]);
+        let publicKeyArr = Crypto.getBoxPublicKeyFromSecretPublicKey(publicKey);
         __.sharedKeys[publicKey] = Crypto.getSharedSecret(
           publicKeyArr,
           __.boxPrivateKey
@@ -145,7 +145,109 @@ module.exports = function () {
       __.signPrivateKey = __.decrypt(data.sign.secretKey, RETURN_UINT8_ARRAY);
       __.encryptedBoxPrivateKey = data.box.secretKey;
       __.encryptedSignPrivateKey = data.sign.secretKey;
+      this.loadExchangeKeys(data);
       return true;
+    }
+
+    loadExchangeKeys(data) {
+      if (!data.kem || !data.pqsign) {
+        return;
+      }
+      __.kemSecretKey = __.decrypt(data.kem.secretKey);
+      __.pqSignSecretKey = __.decrypt(data.pqsign.secretKey);
+      __.encryptedKemPrivateKey = data.kem.secretKey;
+      __.encryptedPqSignPrivateKey = data.pqsign.secretKey;
+    }
+
+    addExchangeKeys() {
+      const kemPair = Crypto.generateMlKemKeyPair();
+      const pqPair = Crypto.generateMlDsaKeyPair();
+      __.kemSecretKey = kemPair.secretKey;
+      __.pqSignSecretKey = pqPair.secretKey;
+      __.encryptedKemPrivateKey = this.encrypt(kemPair.secretKey);
+      __.encryptedPqSignPrivateKey = this.encrypt(pqPair.secretKey);
+      return {
+        kem: {
+          alg: "ml-kem-768",
+          publicKey: kemPair.publicKey,
+          secretKey: __.encryptedKemPrivateKey,
+        },
+        pqsign: {
+          alg: "ml-dsa-65",
+          publicKey: pqPair.publicKey,
+          secretKey: __.encryptedPqSignPrivateKey,
+        },
+      };
+    }
+
+    migrateToV5() {
+      const previous = this.conf.data;
+      const exchange = this.addExchangeKeys();
+      return this.signData(
+        Object.assign({}, previous, exchange, {
+          version: 5,
+          migratedFrom: previous.version,
+        })
+      );
+    }
+
+    wrapExportKey(fileKey, recipientIdentity) {
+      const parsed = Crypto.parsePublicIdentity(recipientIdentity);
+      if (!parsed || parsed.version !== 5) {
+        throw new Error("Update this contact's public key before exporting");
+      }
+      const ephemeral = Crypto.generateBoxKeyPair();
+      const ephemeralPublicKey = Crypto.bs64.encode(ephemeral.publicKey);
+      const x25519Shared = Crypto.getSharedSecret(
+        parsed.box,
+        ephemeral.secretKey
+      );
+      const kem = Crypto.encapsulateMlKem(parsed.kem);
+      const wrapKey = Crypto.deriveExportWrapKey(
+        x25519Shared,
+        kem.sharedKey,
+        ephemeralPublicKey,
+        parsed.kem,
+        kem.ciphertext
+      );
+      const wrappedKey = Crypto.encrypt(fileKey, wrapKey);
+      ephemeral.secretKey.fill(0);
+      x25519Shared.fill(0);
+      if (kem.sharedKey && kem.sharedKey.fill) {
+        kem.sharedKey.fill(0);
+      }
+      wrapKey.fill(0);
+      return {
+        ephemeralPublicKey,
+        kemCiphertext: kem.ciphertext,
+        wrappedKey,
+      };
+    }
+
+    unwrapExportKey(slot) {
+      const x25519Shared = Crypto.getSharedSecret(
+        Crypto.bs64.decode(slot.ephemeralPublicKey),
+        __.boxPrivateKey
+      );
+      const kemShared = Crypto.decapsulateMlKem(
+        __.kemSecretKey,
+        slot.kemCiphertext
+      );
+      const wrapKey = Crypto.deriveExportWrapKey(
+        x25519Shared,
+        kemShared,
+        slot.ephemeralPublicKey,
+        this.conf.data.kem.publicKey,
+        slot.kemCiphertext
+      );
+      return Crypto.decrypt(slot.wrappedKey, wrapKey);
+    }
+
+    signExport(payload) {
+      return {
+        signature: this.signMessage(payload),
+        pqSignature: Crypto.signMlDsa(payload, __.pqSignSecretKey),
+      };
     }
 
     preEncrypt(data) {
@@ -161,8 +263,11 @@ module.exports = function () {
           throw new Error("Secrez not initiated");
         }
         const keyFile =
-          this.secrez.config.keysPathV4 &&
-          fs.existsSync(this.secrez.config.keysPathV4)
+          this.secrez.config.keysPathV5 &&
+          fs.existsSync(this.secrez.config.keysPathV5)
+            ? this.secrez.config.keysPathV5
+            : this.secrez.config.keysPathV4 &&
+              fs.existsSync(this.secrez.config.keysPathV4)
             ? this.secrez.config.keysPathV4
             : this.secrez.config.keysPath;
         if (!fs.existsSync(keyFile)) {
@@ -190,7 +295,9 @@ module.exports = function () {
       }
       if (
         encryptedData === __.encryptedBoxPrivateKey ||
-        encryptedData === __.encryptedSignPrivateKey
+        encryptedData === __.encryptedSignPrivateKey ||
+        encryptedData === __.encryptedKemPrivateKey ||
+        encryptedData === __.encryptedPqSignPrivateKey
       ) {
         throw new Error("Forbidden");
       }
@@ -214,7 +321,7 @@ module.exports = function () {
     }
 
     async verifyPassword(password) {
-      if (this.conf.data.version === 4) {
+      if (this.conf.data.version === 4 || this.conf.data.version === 5) {
         return (
           __.derivedPassword ===
           _Secrez.derivePasswordV4(password, this.conf.data.kdf)
@@ -228,10 +335,10 @@ module.exports = function () {
 
     async changePassword(password = __.password, iterations = __.iterations) {
       let data = this.conf.data;
-      if (data.version === 4) {
+      if (data.version === 4 || data.version === 5) {
         if (iterations != null) {
           throw new Error(
-            "A version 4 key does not use an iteration count. Change the password instead."
+            "This key does not use an iteration count. Change the password instead."
           );
         }
         const kdf = Object.assign({}, data.kdf, {
@@ -264,12 +371,23 @@ module.exports = function () {
     }
 
     verifySavedData(conf) {
+      const payload = JSON.stringify(this.sortObj(conf.data));
       let publicKey = Crypto.bs64.decode(conf.data.sign.publicKey);
-      return Crypto.verifySignature(
-        JSON.stringify(this.sortObj(conf.data)),
-        conf.signature,
-        publicKey
-      );
+      if (!Crypto.verifySignature(payload, conf.signature, publicKey)) {
+        return false;
+      }
+      if (conf.data.version === 5) {
+        return Boolean(
+          conf.pqSignature &&
+            conf.data.pqsign &&
+            Crypto.verifyMlDsa(
+              payload,
+              conf.pqSignature,
+              conf.data.pqsign.publicKey
+            )
+        );
+      }
+      return true;
     }
 
     async signup() {
@@ -316,8 +434,9 @@ module.exports = function () {
         __.signPrivateKey = __.decrypt(data.sign.secretKey, RETURN_UINT8_ARRAY);
         __.encryptedBoxPrivateKey = data.box.secretKey;
         __.encryptedSignPrivateKey = data.sign.secretKey;
+        this.loadExchangeKeys(data);
       } catch (e) {
-        if (data.version === 4) {
+        if (data.version === 4 || data.version === 5) {
           throw new Error("Wrong password");
         }
         throw new Error("Wrong password or wrong number of iterations");
@@ -356,11 +475,14 @@ module.exports = function () {
     }
 
     signData(data) {
-      const signature = this.signMessage(JSON.stringify(this.sortObj(data)));
+      const payload = JSON.stringify(this.sortObj(data));
       const conf = {
         data,
-        signature,
+        signature: this.signMessage(payload),
       };
+      if (data.version === 5) {
+        conf.pqSignature = Crypto.signMlDsa(payload, __.pqSignSecretKey);
+      }
       return conf;
     }
 
@@ -398,6 +520,10 @@ module.exports = function () {
         "masterKeyHash",
         "encryptedBoxPrivateKey",
         "encryptedSignPrivateKey",
+        "kemSecretKey",
+        "pqSignSecretKey",
+        "encryptedKemPrivateKey",
+        "encryptedPqSignPrivateKey",
         "iterations",
       ]) {
         delete __[key];

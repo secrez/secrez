@@ -1,5 +1,21 @@
 # Changelog
 
+**2.3.0**
+
+- an export to another account is format 4. The file key is wrapped with an ephemeral X25519 key and ML-KEM-768, and the file is signed with Ed25519 and ML-DSA-65. A password export, and an export encrypted for yourself, stay as they were. Older exports still import
+- the first login writes `keys/version5.json` with the new exchange keys. The password wrap stays the version 4 scrypt wrap. `whoami` prints a key that starts with `v5$`. An export to a contact that still has the old key stops and asks to update it
+- before login, the git check already used for `keys/version4.json` also applies to `keys/version5.json`
+- pasting a public key no longer redraws the line once per character, which froze the terminal. `contacts` accepts the key with or without the `Public key:` prefix
+- a `v5$` public key ends with a checksum. A key without that checksum is refused
+- `contacts` lists the contact names. `contacts -s` and `whoami` print the compact key. `--details` lists the fields
+- `contacts -c` copies a contact public key, and `whoami -c` copies yours. The clipboard is not cleared afterwards
+- pasting a contact key uses a hidden field and submits when the paste ends
+- `contacts -a`, `contacts -u`, `contacts -c`, and `whoami` can read or write the key with `-p`. The path is on the external directory, and Tab completes it
+- adding or updating a contact keeps the name you typed
+- require Node.js 24.22.1 or later (`engines.node >=24.22.1`), the Node 24 release with the October 2026 security fixes that 22.23.4 has on Node 22
+- `ls -l` prints `total` and the number of listed entries before the details
+- companion workspace releases: `@secrez/core@2.0.3`, `@secrez/crypto@1.2.2`, `@secrez/fs@1.2.4`, `@secrez/eth@0.0.9`, `@secrez/utils@1.1.4`, `@secrez/prompt@1.0.4`, `@secrez/test-helpers@2.0.7`
+
 **2.2.4**
 
 - a commit made outside Secrez after login is seen on the next write. A clean check at login is not reused as the current repo state

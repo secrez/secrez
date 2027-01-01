@@ -116,6 +116,12 @@ Question fields: `type`, `name`, `message`, `default`, `prefix`, `validate`, `ch
 
 ## History
 
+**1.0.4**
+
+- require Node.js 24.22.1 or later (`engines.node >=24.22.1`)
+- a pasted line is drawn once, so a long public key does not freeze the terminal
+- a password field can submit when the paste ends, without waiting for Enter
+
 **1.0.0**
 
 - prompt types `input`, `password`, `confirm`, `list`, and `command`
@@ -125,19 +131,19 @@ Question fields: `type`, `name`, `message`, `default`, `prefix`, `validate`, `ch
 ## Test coverage
 
 ```
-  65 passing (168ms)
+  67 passing (257ms)
 
--------------|---------|----------|---------|---------|---------------------------------
+-------------|---------|----------|---------|---------|-------------------
 File         | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s
--------------|---------|----------|---------|---------|---------------------------------
-All files    |   97.45 |    86.28 |   98.29 |   99.69 |
+-------------|---------|----------|---------|---------|-------------------
+All files    |   96.23 |    84.52 |    98.4 |   99.02 |
  complete.js |     100 |       96 |     100 |     100 | 7
  editor.js   |    97.5 |    82.75 |   97.77 |   99.51 | 129
- index.js    |   97.36 |    86.53 |     100 |   99.57 | 305
- keys.js     |     100 |    81.81 |     100 |     100 | 14-29,39,43
- line.js     |   95.31 |    87.15 |   95.23 |     100 | 5-18,21,35,54-72,95-102,129,170
+ index.js    |   97.36 |    86.53 |     100 |   99.57 | 306
+ keys.js     |   97.36 |    82.14 |     100 |   97.05 | 12
+ line.js     |   91.54 |    80.58 |   96.55 |   97.75 | 170,183,198-199
  text.js     |     100 |       90 |     100 |     100 | 2-6,27
--------------|---------|----------|---------|---------|---------------------------------
+-------------|---------|----------|---------|---------|-------------------
 ```
 
 ## Copyright

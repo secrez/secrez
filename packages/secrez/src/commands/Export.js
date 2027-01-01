@@ -47,6 +47,8 @@ class Export extends require("../Command") {
         alias: "c",
         multiple: true,
         type: String,
+        completionType: "contact",
+        isCompletable: true,
       },
       {
         name: "public-keys",
@@ -105,16 +107,16 @@ class Export extends require("../Command") {
           "encrypts seed.json with that password. Import asks for the password only",
         ],
         [
-          "export seed.json -ec bob alice",
+          "export seed.json -c bob alice",
           "encrypts seed.json using a key shared with the contacts Bob and Alice, before exporting it",
         ],
         [
-          "export seed.json -e --public-keys TCpDvTiVpHwNiS....",
+          "export seed.json --public-keys TCpDvTiVpHwNiS....",
           "encrypts seed.json using shared keys generated from the specified public keys",
         ],
         [
-          "export seed.json -e --include-me",
-          "encrypts seed.json also using your key",
+          "export seed.json -c bob --include-me",
+          "encrypts seed.json for bob and also using your key",
         ],
         [
           "export my-wallet.yml -k",
@@ -137,6 +139,9 @@ class Export extends require("../Command") {
     let fileCipher = new FileCipher(this.secrez);
     let cat = this.prompt.commands.cat;
     let lpwd = this.prompt.commands.lpwd;
+    if (options.contacts || options.publicKeys || options.includeMe) {
+      options.encrypt = true;
+    }
     let originalPath = options.path;
     let data = await this.internalFs.getTreeIndexAndPath(options.path);
     options.path = data.path;
@@ -285,11 +290,16 @@ class Export extends require("../Command") {
       list: true,
       asIs: true,
     });
-    let publicKeys = [];
+    let byName = {};
     for (let contact of contacts) {
-      if (options.contacts.indexOf(contact[0]) !== -1) {
-        publicKeys.push(contact[1].publicKey);
+      byName[contact[0]] = contact[1].publicKey;
+    }
+    let publicKeys = [];
+    for (let name of options.contacts) {
+      if (!byName[name]) {
+        throw new Error(`A contact named "${name}" does not exist`);
       }
+      publicKeys.push(byName[name]);
     }
     return publicKeys;
   }

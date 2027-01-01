@@ -38,6 +38,7 @@ function askLine(session, options) {
     validate,
     onKey,
     defaultValue,
+    submitOnPaste = false,
   } = options;
   const input = session.input;
   const output = session.output;
@@ -47,6 +48,10 @@ function askLine(session, options) {
     let cursor = 0;
     let stopped = false;
     let stop = () => {};
+    let paste = null;
+    let renderHandle = null;
+    let pasteIdle = null;
+    const bracketedPaste = Boolean(output && output.isTTY);
 
     const render = () => {
       const shown = mute ? (mask ? "*".repeat(line.length) : "") : line;
@@ -58,9 +63,42 @@ function askLine(session, options) {
       }
     };
 
+    const cancelRender = () => {
+      if (renderHandle) {
+        clearImmediate(renderHandle);
+        renderHandle = null;
+      }
+    };
+
+    const cancelPasteIdle = () => {
+      if (pasteIdle) {
+        clearTimeout(pasteIdle);
+        pasteIdle = null;
+      }
+    };
+
+    // A pasted public key is thousands of characters. Redrawing the whole
+    // line for each one freezes the terminal, so a burst is painted once.
+    const scheduleRender = () => {
+      if (stopped || renderHandle) return;
+      renderHandle = setImmediate(() => {
+        renderHandle = null;
+        if (!stopped) render();
+      });
+    };
+
+    const insert = (text) => {
+      if (!text) return;
+      line = line.slice(0, cursor) + text + line.slice(cursor);
+      cursor += text.length;
+    };
+
     const close = (fn) => {
       if (stopped) return;
       stopped = true;
+      cancelRender();
+      cancelPasteIdle();
+      if (bracketedPaste) paint(output, "\x1b[?2004l");
       stop();
       session.rl = null;
       fn();
@@ -85,6 +123,7 @@ function askLine(session, options) {
           return;
         }
       }
+      render();
       close(() => {
         paint(output, "\n");
         resolve(value);
@@ -119,7 +158,54 @@ function askLine(session, options) {
         });
         return;
       }
+      const commitPaste = async () => {
+        if (paste === null) return;
+        cancelPasteIdle();
+        insert(paste.replace(/[\r\n]+/g, ""));
+        paste = null;
+        if (submitOnPaste && line) {
+          await finish(line);
+          return;
+        }
+        scheduleRender();
+      };
+
+      const armPasteIdle = () => {
+        if (!submitOnPaste) return;
+        cancelPasteIdle();
+        pasteIdle = setTimeout(() => {
+          pasteIdle = null;
+          if (stopped) return;
+          if (paste !== null && paste) {
+            commitPaste();
+            return;
+          }
+          if (paste === null && line.length > 80) finish(line);
+        }, 80);
+      };
+
+      if (info.name === "paste-start") {
+        paste = "";
+        armPasteIdle();
+        return;
+      }
+      if (paste !== null) {
+        if (info.name === "paste-end") {
+          await commitPaste();
+          return;
+        }
+        if (info.name === "return" || info.name === "enter") {
+          if (paste) await commitPaste();
+          return;
+        }
+        if (str && !info.ctrl) {
+          paste += str;
+          armPasteIdle();
+        }
+        return;
+      }
       if (info.name === "return" || info.name === "enter") {
+        if (submitOnPaste && !line) return;
         let value = line;
         if (!value && defaultValue != null) value = String(defaultValue);
         await finish(value);
@@ -168,9 +254,9 @@ function askLine(session, options) {
         return;
       }
       if (str && !info.ctrl && !info.meta) {
-        line = line.slice(0, cursor) + str + line.slice(cursor);
-        cursor += str.length;
-        render();
+        insert(str);
+        scheduleRender();
+        if (submitOnPaste && line.length > 80) armPasteIdle();
       }
     };
 
@@ -191,6 +277,7 @@ function askLine(session, options) {
           close(() => reject(err));
         });
     });
+    if (bracketedPaste) paint(output, "\x1b[?2004h");
     render();
   });
 }

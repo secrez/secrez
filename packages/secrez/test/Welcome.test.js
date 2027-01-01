@@ -222,9 +222,10 @@ describe("#Welcome", function () {
       const inspect = stdout.inspect();
       await Welcome.start(secrez, { iterations });
       inspect.restore();
-      assertConsole(inspect, "version 4", true);
+      assertConsole(inspect, "version 5", true);
       assert.isTrue(await fs.pathExists(secrez.config.keysPath));
       assert.isTrue(await fs.pathExists(secrez.config.keysPathV4));
+      assert.isTrue(await fs.pathExists(secrez.config.keysPathV5));
       assert.isOk(secrez.getPublicKey());
     });
   });
@@ -422,6 +423,7 @@ describe("#Welcome", function () {
       await Welcome.start(account, { iterations });
       inspect.restore();
       assert.isTrue(await fs.pathExists(account.config.keysPathV4));
+      assert.isTrue(await fs.pathExists(account.config.keysPathV5));
       assertConsole(inspect, "git --push", true);
     });
   });

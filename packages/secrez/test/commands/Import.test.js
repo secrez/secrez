@@ -10,6 +10,7 @@ const { assertConsole, noPrint, decolorize } = require("@secrez/test-helpers");
 const { execAsync } = require("@secrez/utils");
 const Crypto = require("@secrez/crypto");
 const { FileCipher } = require("@secrez/fs");
+const { Secrez } = require("@secrez/core");
 
 const { password, iterations } = require("../fixtures");
 
@@ -248,6 +249,71 @@ describe("#Import", function () {
     inspect = stdout.inspect();
     await C.cat.exec({
       path: "/content.txt",
+    });
+    inspect.restore();
+    assertConsole(inspect, [content]);
+  });
+
+  it("should import a file encrypted by a named contact", async function () {
+    const content = "from buck";
+    const sender = new (Secrez())();
+    const senderDir = path.resolve(testDir, "sender");
+    await sender.init(senderDir);
+    await sender.signup(password, iterations);
+    const encrypted = new FileCipher(sender)
+      .encryptFile(content, {
+        publicKeys: [prompt.secrez.getPublicKey()],
+      })
+      .join(",");
+    await fs.writeFile(path.join(testDir, "from-buck.txt.secrez"), encrypted);
+
+    await noPrint(
+      C.contacts.exec({
+        add: "buck",
+        publicKey: sender.getPublicKey(),
+      })
+    );
+    await noPrint(
+      C.contacts.exec({
+        add: "pan",
+        publicKey: prompt.secrez.getPublicKey(),
+      })
+    );
+    await noPrint(
+      C.lcd.exec({
+        path: testDir,
+      })
+    );
+
+    inspect = stdout.inspect();
+    await C.import.exec({
+      path: "from-buck.txt.secrez",
+      contacts: "missing",
+    });
+    inspect.restore();
+    assertConsole(inspect, 'A contact named "missing" does not exist');
+
+    inspect = stdout.inspect();
+    await C.import.exec({
+      path: "from-buck.txt.secrez",
+      contacts: "pan",
+    });
+    inspect.restore();
+    let output = inspect.output.map((e) => decolorize(e)).join("\n");
+    assert.isTrue(/The sender is not a trusted contact/.test(output));
+    assert.isFalse(/Imported files:/.test(output));
+
+    inspect = stdout.inspect();
+    await C.import.exec({
+      path: "from-buck.txt.secrez",
+      contacts: "buck",
+    });
+    inspect.restore();
+    assertConsole(inspect, ["Imported files:", "/from-buck.txt"]);
+
+    inspect = stdout.inspect();
+    await C.cat.exec({
+      path: "/from-buck.txt",
     });
     inspect.restore();
     assertConsole(inspect, [content]);

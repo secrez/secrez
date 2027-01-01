@@ -280,6 +280,22 @@ describe("#Export", function () {
     currFolder = await C.lpwd.lpwd();
     result = await execAsync("file", currFolder, ["file1.tar.gz.secrezb.3"]);
     assert.isTrue(/ASCII text/.test(result.message));
+
+    inspect = stdout.inspect();
+    await C.export.exec({
+      path: "file1.tar.gz",
+      contacts: ["user1"],
+    });
+    inspect.restore();
+    assertConsole(inspect, ["Exported file:", "file1.tar.gz.secrezb.4"]);
+
+    inspect = stdout.inspect();
+    await C.export.exec({
+      path: "file1.tar.gz",
+      contacts: ["nobody"],
+    });
+    inspect.restore();
+    assertConsole(inspect, 'A contact named "nobody" does not exist');
   });
 
   it("should export a file and delete it after 1 second", async function () {

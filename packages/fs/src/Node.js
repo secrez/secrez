@@ -7,6 +7,8 @@ const DataCache = require("./DataCache");
 let cache = new DataCache();
 
 class Node {
+  static INDEX_PREFIX_SIZE = 8;
+
   static setCache(dataCache) {
     if (typeof dataCache === "object") {
       cache = dataCache;
@@ -99,7 +101,6 @@ class Node {
   static fromJSON(json, secrez, allFiles) {
     // It takes an already parsed object to make it an instance of the class.
     // It needs the list of files on disk to correctly recover timestamps and names
-    let minSize;
     if (typeof json === "string") {
       json = JSON.parse(json);
     }
@@ -108,25 +109,60 @@ class Node {
       ? json.r.filter((name) => typeof name === "string" && name)
       : [];
 
-    for (let c of json.c || []) {
-      if (c.v[0]) {
-        minSize = c.v[0].length;
-        break;
-      }
-    }
     let removedSet = new Set(removed);
-    let files = {};
-    for (let f of allFiles) {
-      // A removed blob must not steal the prefix of a file created later.
-      if (removedSet.has(f)) continue;
-      files[f.substring(0, minSize)] = f;
-    }
+    let files = Node.mapIndexFiles(
+      Node.indexTokens(json),
+      allFiles,
+      removedSet
+    );
     json = Node.preFormat(json, secrez, files);
     let root = Node.initNode(json);
     if (root) {
       root.removed = removed;
     }
     return root;
+  }
+
+  static indexTokens(json, tokens = []) {
+    for (let v of json.v || []) {
+      tokens.push(v);
+    }
+    for (let c of json.c || []) {
+      Node.indexTokens(c, tokens);
+    }
+    return tokens;
+  }
+
+  // New indexes store the first 8 characters of the encrypted file name.
+  // Older indexes store a shorter prefix. A prefix is used only when it
+  // identifies a single file still on disk.
+  static mapIndexFiles(tokens, allFiles, removedSet) {
+    let remaining = allFiles.filter((f) => !removedSet.has(f));
+    let files = {};
+    let claimed = new Set();
+    for (let token of tokens) {
+      if (Object.prototype.hasOwnProperty.call(files, token)) {
+        continue;
+      }
+      let exact = remaining.find((f) => f === token);
+      if (exact) {
+        files[token] = exact;
+        claimed.add(exact);
+      }
+    }
+    for (let token of tokens) {
+      if (Object.prototype.hasOwnProperty.call(files, token)) {
+        continue;
+      }
+      let hits = remaining.filter(
+        (f) => !claimed.has(f) && f.indexOf(token) === 0
+      );
+      if (hits.length === 1) {
+        files[token] = hits[0];
+        claimed.add(hits[0]);
+      }
+    }
+    return files;
   }
 
   static preFormat(
@@ -235,7 +271,6 @@ class Node {
     };
 
     if (Node.isRoot(this)) {
-      minSize = this.calculateMinSize(allFiles);
       let live = new Set(this.getAllFiles());
       let removed = (this.removed || []).filter(
         (name) => name && !live.has(name)
@@ -248,7 +283,7 @@ class Node {
     if (this.versions) {
       for (let ts in this.versions) {
         let version = this.versions[ts];
-        let str = version.file.substring(0, minSize);
+        let str = version.file.substring(0, Node.INDEX_PREFIX_SIZE);
         if (verbose) {
           result.v.push(str + " " + ts + " " + version.name);
         } else {

@@ -68,6 +68,7 @@ describe("#Ls", function () {
     await C.ls.exec({ path: "/dir1", list: true });
     inspect.restore();
     assertConsole(inspect, [
+      "total 8",
       formatResult("dir2A/"),
       formatResult("dir2B/"),
       formatResult("dirA1/"),
@@ -81,7 +82,11 @@ describe("#Ls", function () {
     inspect = stdout.inspect();
     await C.ls.exec({ path: "/dir1/dir2A", list: true });
     inspect.restore();
-    assertConsole(inspect, [formatResult("dir6/"), formatResult("dir7/")]);
+    assertConsole(inspect, [
+      "total 2",
+      formatResult("dir6/"),
+      formatResult("dir7/"),
+    ]);
 
     inspect = stdout.inspect();
     await C.ls.exec({ path: "/dir1/dir2B", list: true });
@@ -124,6 +129,7 @@ describe("#Ls", function () {
     await C.ls.exec({ path: "/dir1/d?rB?", list: true });
     inspect.restore();
     assertConsole(inspect, [
+      "total 3",
       formatResult("dirB1/"),
       formatResult("dirB2/"),
       formatResult("dorB3/"),
@@ -133,6 +139,7 @@ describe("#Ls", function () {
     await C.ls.exec({ path: "/dir1/dir*", list: true });
     inspect.restore();
     assertConsole(inspect, [
+      "total 6",
       formatResult("dir2A/"),
       formatResult("dir2B/"),
       formatResult("dirA1/"),
@@ -144,7 +151,11 @@ describe("#Ls", function () {
     inspect = stdout.inspect();
     await C.ls.exec({ path: "/dir1/dir?1", list: true });
     inspect.restore();
-    assertConsole(inspect, [formatResult("dirA1/"), formatResult("dirB1/")]);
+    assertConsole(inspect, [
+      "total 2",
+      formatResult("dirA1/"),
+      formatResult("dirB1/"),
+    ]);
 
     inspect = stdout.inspect();
     await C.ls.exec({ path: "/dir1/dir[AB]*" });

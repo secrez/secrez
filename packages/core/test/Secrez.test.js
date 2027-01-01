@@ -8,7 +8,12 @@ const Secrez2 = require("../src/Secrez")();
 const Entry = require("../src/Entry");
 const fs = require("fs-extra");
 const config = require("../src/config");
-const { accountScryptParams, PROD_N } = require("../src/accountKdf");
+const {
+  accountScryptParams,
+  PROD_N,
+  newAccountKdf,
+} = require("../src/accountKdf");
+const _Secrez = require("../src/_Secrez")();
 
 const {
   password,
@@ -84,7 +89,7 @@ describe("#Secrez", function () {
         await secrez.init(rootDir);
         await secrez.signup(password, iterations);
 
-        assert.isTrue(await fs.pathExists(secrez.config.keysPathV4));
+        assert.isTrue(await fs.pathExists(secrez.config.keysPathV5));
         masterKeyHash = secrez.masterKeyHash;
         secrez.signout();
         assert.isUndefined(secrez.masterKeyHash);
@@ -106,7 +111,7 @@ describe("#Secrez", function () {
         await secrez.init(rootDir);
         await secrez.signup(password, iterations);
         await secrez.saveIterations(iterations);
-        assert.isTrue(await fs.pathExists(secrez.config.keysPathV4));
+        assert.isTrue(await fs.pathExists(secrez.config.keysPathV5));
         assert.isTrue(await fs.pathExists(secrez.config.envPath));
         masterKeyHash = secrez.masterKeyHash;
         secrez.signout();
@@ -169,11 +174,64 @@ describe("#Secrez", function () {
         await secrez.init(rootDir);
         await secrez.signup(password, iterations);
         const encrypted = secrez.encryptData("some secret");
+        secrez2 = new Secrez2();
+        await secrez2.init(rootDir2);
+        await secrez2.signup(password, iterations);
+        secrez.encryptSharedData("shared secret", secrez2.getPublicKey());
         secrez.signout();
         assert.isUndefined(secrez.masterKeyHash);
         assert.throws(() => secrez.encryptData("x"), /User not logged/);
         await secrez.signin(password, iterations);
         assert.equal(secrez.decryptData(encrypted), "some secret");
+      });
+
+      it("should report whether the inner account is initiated", async function () {
+        const inner = new _Secrez({});
+        assert.isFalse(await inner.isInitiated());
+        await inner.initV4(password, newAccountKdf());
+        assert.isTrue(await inner.isInitiated());
+      });
+
+      it("should return the old public key format for a version 3 account", async function () {
+        await secrez.init(rootDir);
+        await secrez.signupV3(password, iterations);
+        const publicKey = secrez.getPublicKey();
+        assert.equal(publicKey.split("$").length, 2);
+        assert.isTrue(Crypto.isValidSecrezPublicKey(publicKey));
+        assert.isFalse(Crypto.isExchangePublicKey(publicKey));
+      });
+
+      it("should migrate a version 4 key file to version 5", async function () {
+        await secrez.init(rootDir);
+        await secrez.signupV3(password, iterations);
+        secrez.signout();
+        await secrez.signin(password, iterations);
+        const hash = secrez.masterKeyHash;
+        secrez.signout();
+        await fs.remove(secrez.config.keysPathV5);
+        await secrez.signin(password);
+        assert.equal(hash, secrez.masterKeyHash);
+        assert.isTrue(secrez.keyMigrated);
+        assert.equal(secrez.keyMigratedFrom, 4);
+        assert.isTrue(await fs.pathExists(secrez.config.keysPathV5));
+        assert.isTrue(Crypto.isExchangePublicKey(secrez.getPublicKey()));
+      });
+
+      it("should open a version 4 account with a one-time code and migrate it", async function () {
+        await secrez.init(rootDir);
+        await secrez.signupV3(password, iterations);
+        secrez.signout();
+        await secrez.signin(password, iterations);
+        const hash = secrez.masterKeyHash;
+        const [code] = await secrez.createOtps(1);
+        secrez.signout();
+        await fs.remove(secrez.config.keysPathV5);
+        const again = new Secrez();
+        await again.init(rootDir);
+        await again.signinWithOtp(code);
+        assert.equal(hash, again.masterKeyHash);
+        assert.equal(again.keyMigratedFrom, 4);
+        assert.isTrue(await fs.pathExists(again.config.keysPathV5));
       });
 
       it("should open the account with a one-time code and delete that file", async function () {
@@ -340,6 +398,17 @@ describe("#Secrez", function () {
         assert.equal(v4.data.sign.alg, "ed25519");
         assert.equal(v4.data.box.alg, "x25519");
         assert.equal(v4.data.hash, hash);
+        assert.isTrue(await fs.pathExists(secrez.config.keysPathV5));
+        const v5 = JSON.parse(
+          await fs.readFile(secrez.config.keysPathV5, "utf8")
+        );
+        assert.equal(v5.data.version, 5);
+        assert.equal(v5.data.kdf.salt, v4.data.kdf.salt);
+        assert.equal(v5.data.key, v4.data.key);
+        assert.equal(v5.data.kem.alg, "ml-kem-768");
+        assert.equal(v5.data.pqsign.alg, "ml-dsa-65");
+        assert.isOk(v5.signature);
+        assert.isOk(v5.pqSignature);
         secrez.signout();
         await secrez.signin(password);
         assert.isFalse(secrez.keyMigrated);
@@ -499,10 +568,10 @@ describe("#Secrez", function () {
           await secrez.init(rootDir);
           await secrez.signup(password, iterations);
           let conf = JSON.parse(
-            await fs.readFile(secrez.config.keysPathV4, "utf8")
+            await fs.readFile(secrez.config.keysPathV5, "utf8")
           );
           conf.data.hash = hash23456iterationsNoSalt;
-          await fs.writeFile(secrez.config.keysPathV4, JSON.stringify(conf));
+          await fs.writeFile(secrez.config.keysPathV5, JSON.stringify(conf));
           try {
             await secrez.signin(password, iterations);
             assert.isFalse(true);
@@ -511,6 +580,42 @@ describe("#Secrez", function () {
               e.message,
               "Hash on file does not match the master key"
             );
+          }
+        });
+
+        it("should refuse a version 5 key file whose signature was changed", async function () {
+          await secrez.init(rootDir);
+          await secrez.signup(password, iterations);
+          let conf = JSON.parse(
+            await fs.readFile(secrez.config.keysPathV5, "utf8")
+          );
+          const signature = Crypto.bs64.decode(conf.signature);
+          signature[0] = signature[0] ^ 1;
+          conf.signature = Crypto.bs64.encode(signature);
+          await fs.writeFile(secrez.config.keysPathV5, JSON.stringify(conf));
+          secrez.signout();
+          try {
+            await secrez.signin(password);
+            assert.isFalse(true);
+          } catch (e) {
+            assert.equal(e.message, "The configuration file is corrupted");
+          }
+        });
+
+        it("should refuse a version 5 key file that is missing the second signature", async function () {
+          await secrez.init(rootDir);
+          await secrez.signup(password, iterations);
+          let conf = JSON.parse(
+            await fs.readFile(secrez.config.keysPathV5, "utf8")
+          );
+          delete conf.pqSignature;
+          await fs.writeFile(secrez.config.keysPathV5, JSON.stringify(conf));
+          secrez.signout();
+          try {
+            await secrez.signin(password);
+            assert.isFalse(true);
+          } catch (e) {
+            assert.equal(e.message, "The configuration file is corrupted");
           }
         });
 
@@ -883,7 +988,7 @@ describe("#Secrez", function () {
       it("should sign a message and verify it", async function () {
         await secrez.init(rootDir);
         await secrez.signup(password, iterations);
-        assert.isTrue(await fs.pathExists(secrez.config.keysPathV4));
+        assert.isTrue(await fs.pathExists(secrez.config.keysPathV5));
         masterKeyHash = secrez.masterKeyHash;
         secrez.signout();
         assert.isUndefined(secrez.masterKeyHash);
@@ -905,7 +1010,7 @@ describe("#Secrez", function () {
       it("should sign a message and verify it", async function () {
         await secrez.init(rootDir);
         await secrez.signup(password, iterations);
-        assert.isTrue(await fs.pathExists(secrez.config.keysPathV4));
+        assert.isTrue(await fs.pathExists(secrez.config.keysPathV5));
         masterKeyHash = secrez.masterKeyHash;
         secrez.signout();
         assert.isUndefined(secrez.masterKeyHash);
@@ -914,15 +1019,27 @@ describe("#Secrez", function () {
 
         let publicKey = secrez.getPublicKey();
         assert.isTrue(Crypto.isValidSecrezPublicKey(publicKey));
+        assert.isTrue(Crypto.isExchangePublicKey(publicKey));
         assert.isFalse(Crypto.isValidSecrezPublicKey([1, 2, 3, 4]));
 
         let signPublicKey =
           Crypto.getSignPublicKeyFromSecretPublicKey(publicKey);
         let boxPublicKey = Crypto.getBoxPublicKeyFromSecretPublicKey(publicKey);
-
-        publicKey = publicKey.split("$").map((e) => Crypto.bs64.decode(e));
-        assert.equal(publicKey[0].toString(), boxPublicKey.toString());
-        assert.equal(publicKey[1].toString(), signPublicKey.toString());
+        const parts = publicKey.split("$");
+        assert.equal(parts[0], "v5");
+        assert.equal(parts.length, 6);
+        assert.equal(
+          parts[5],
+          Crypto.v5PublicKeyChecksum(parts.slice(0, 5).join("$"))
+        );
+        assert.equal(
+          Crypto.bs64.decode(parts[1]).toString(),
+          boxPublicKey.toString()
+        );
+        assert.equal(
+          Crypto.bs64.decode(parts[2]).toString(),
+          signPublicKey.toString()
+        );
       });
     });
 
@@ -948,6 +1065,67 @@ describe("#Secrez", function () {
         );
 
         assert.equal(decryptedMessage, message);
+      });
+    });
+
+    describe("#export wrap", async function () {
+      it("should wrap and unwrap an export key and verify the signature", async function () {
+        await fs.emptyDir(path.resolve(__dirname, "../tmp/test"));
+        secrez = new Secrez();
+        await secrez.init(rootDir);
+        await secrez.signup(password, iterations);
+
+        secrez2 = new Secrez2();
+        await secrez2.init(rootDir + "1");
+        await secrez2.signup(password, iterations);
+
+        const fileKey = Crypto.generateKey();
+        const slot = secrez.wrapExportKey(fileKey, secrez2.getPublicKey());
+        const opened = secrez2.unwrapExportKey(slot);
+        assert.equal(
+          Buffer.from(opened).toString("hex"),
+          Buffer.from(fileKey).toString("hex")
+        );
+
+        const signed = secrez.signExport("payload");
+        assert.isTrue(
+          secrez2.verifyExport(
+            "payload",
+            signed.signature,
+            signed.pqSignature,
+            secrez.getPublicKey()
+          )
+        );
+        assert.isFalse(
+          secrez2.verifyExport(
+            "payload",
+            signed.signature.slice(0, -2) + "aa",
+            signed.pqSignature,
+            secrez.getPublicKey()
+          )
+        );
+        assert.isFalse(
+          secrez2.verifyExport(
+            "payload",
+            signed.signature,
+            signed.pqSignature,
+            "not-a-key"
+          )
+        );
+
+        const oldKey =
+          secrez2.getConf().data.box.publicKey +
+          "$" +
+          secrez2.getConf().data.sign.publicKey;
+        try {
+          secrez.wrapExportKey(fileKey, oldKey);
+          assert.fail("old key");
+        } catch (e) {
+          assert.equal(
+            e.message,
+            "Update this contact's public key before exporting"
+          );
+        }
       });
     });
   });

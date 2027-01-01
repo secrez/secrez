@@ -22,6 +22,7 @@ class ConfigUtils {
     config.keysDataPath = path.join(container, "keys");
     config.keysPath = path.join(config.keysDataPath, "default.json");
     config.keysPathV4 = path.join(config.keysDataPath, "version4.json");
+    config.keysPathV5 = path.join(config.keysDataPath, "version5.json");
     config.oldKeysPath = path.join(container, "keys.json");
     config.localDataPath = path.join(container, "local");
     config.otpPath = path.join(config.localDataPath, "otp");

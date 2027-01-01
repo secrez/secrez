@@ -1,4 +1,5 @@
 const crypto = require("crypto");
+const nodeCrypto = crypto;
 const { deprecate } = require("util");
 const { Keccak } = require("sha3");
 const basex = require("base-x");
@@ -405,29 +406,206 @@ class Crypto {
     return utf8Decoder.decode(bytes);
   }
 
+  static parsePublicIdentity(pk) {
+    if (typeof pk !== "string") {
+      return null;
+    }
+    try {
+      const parts = pk.split("$");
+      if (parts.length === 2) {
+        const box = Crypto.bs64.decode(parts[0]);
+        const sign = Crypto.bs64.decode(parts[1]);
+        if (Crypto.isValidPublicKey(box) && Crypto.isValidPublicKey(sign)) {
+          return { version: 4, box, sign, raw: pk };
+        }
+        return null;
+      }
+      if (parts.length === 6 && parts[0] === "v5") {
+        const body = parts.slice(0, 5).join("$");
+        if (parts[5] !== Crypto.v5PublicKeyChecksum(body)) {
+          return null;
+        }
+        const box = Crypto.bs64.decode(parts[1]);
+        const sign = Crypto.bs64.decode(parts[2]);
+        const kem = Crypto.bs64.decode(parts[3]);
+        const pqsign = Crypto.bs64.decode(parts[4]);
+        if (
+          Crypto.isValidPublicKey(box) &&
+          Crypto.isValidPublicKey(sign) &&
+          kem &&
+          kem.length &&
+          pqsign &&
+          pqsign.length
+        ) {
+          return {
+            version: 5,
+            box,
+            sign,
+            kem: parts[3],
+            pqsign: parts[4],
+            checksum: parts[5],
+            raw: pk,
+          };
+        }
+      }
+    } catch (e) {}
+    return null;
+  }
+
   static getSignPublicKeyFromSecretPublicKey(publicKey) {
-    return Crypto.bs64.decode(publicKey.split("$")[1]);
+    const parsed = Crypto.parsePublicIdentity(publicKey);
+    return parsed ? parsed.sign : null;
   }
 
   static getBoxPublicKeyFromSecretPublicKey(publicKey) {
-    return Crypto.bs64.decode(publicKey.split("$")[0]);
+    const parsed = Crypto.parsePublicIdentity(publicKey);
+    return parsed ? parsed.box : null;
+  }
+
+  static v5PublicKeyChecksum(body) {
+    return Crypto.b64Hash(body, 16);
+  }
+
+  static formatV5PublicKey(box, sign, kem, pqsign) {
+    const body = ["v5", box, sign, kem, pqsign].join("$");
+    return body + "$" + Crypto.v5PublicKeyChecksum(body);
   }
 
   static isValidSecrezPublicKey(pk) {
-    if (typeof pk === "string") {
-      try {
-        const [boxPublicKey, signPublicKey] = pk.split("$").map((e) => {
-          e = Crypto.bs64.decode(e);
-          if (Crypto.isValidPublicKey(e)) {
-            return e;
-          }
-        });
-        if (boxPublicKey && signPublicKey) {
-          return true;
-        }
-      } catch (e) {}
+    return Boolean(Crypto.parsePublicIdentity(pk));
+  }
+
+  static isExchangePublicKey(pk) {
+    const parsed = Crypto.parsePublicIdentity(pk);
+    return Boolean(parsed && parsed.version === 5);
+  }
+
+  static exportShortId(pk) {
+    const parsed = Crypto.parsePublicIdentity(pk);
+    if (!parsed) {
+      throw new Error("The public key is not a valid one");
     }
-    return false;
+    if (parsed.version === 5) {
+      return Crypto.b64Hash(pk, 16);
+    }
+    return pk.split("$")[0].substring(0, 16);
+  }
+
+  static generateMlKemKeyPair() {
+    const pair = nodeCrypto.generateKeyPairSync("ml-kem-768");
+    return {
+      publicKey: pair.publicKey
+        .export({ type: "spki", format: "der" })
+        .toString("base64"),
+      secretKey: pair.privateKey
+        .export({ type: "pkcs8", format: "der" })
+        .toString("base64"),
+    };
+  }
+
+  static generateMlDsaKeyPair() {
+    const pair = nodeCrypto.generateKeyPairSync("ml-dsa-65");
+    return {
+      publicKey: pair.publicKey
+        .export({ type: "spki", format: "der" })
+        .toString("base64"),
+      secretKey: pair.privateKey
+        .export({ type: "pkcs8", format: "der" })
+        .toString("base64"),
+    };
+  }
+
+  static mlKemPublicKey(derB64) {
+    return nodeCrypto.createPublicKey({
+      key: Buffer.from(derB64, "base64"),
+      format: "der",
+      type: "spki",
+    });
+  }
+
+  static mlKemSecretKey(derB64) {
+    return nodeCrypto.createPrivateKey({
+      key: Buffer.from(derB64, "base64"),
+      format: "der",
+      type: "pkcs8",
+    });
+  }
+
+  static encapsulateMlKem(publicKeyB64) {
+    const encapsulated = nodeCrypto.encapsulate(
+      Crypto.mlKemPublicKey(publicKeyB64)
+    );
+    return {
+      ciphertext: encapsulated.ciphertext.toString("base64"),
+      sharedKey: encapsulated.sharedKey,
+    };
+  }
+
+  static decapsulateMlKem(secretKeyB64, ciphertextB64) {
+    return nodeCrypto.decapsulate(
+      Crypto.mlKemSecretKey(secretKeyB64),
+      Buffer.from(ciphertextB64, "base64")
+    );
+  }
+
+  static mlDsaPublicKey(derB64) {
+    return nodeCrypto.createPublicKey({
+      key: Buffer.from(derB64, "base64"),
+      format: "der",
+      type: "spki",
+    });
+  }
+
+  static mlDsaSecretKey(derB64) {
+    return nodeCrypto.createPrivateKey({
+      key: Buffer.from(derB64, "base64"),
+      format: "der",
+      type: "pkcs8",
+    });
+  }
+
+  static signMlDsa(message, secretKeyB64) {
+    const signature = nodeCrypto.sign(
+      null,
+      Buffer.from(message),
+      Crypto.mlDsaSecretKey(secretKeyB64)
+    );
+    return signature.toString("base64");
+  }
+
+  static verifyMlDsa(message, signatureB64, publicKeyB64) {
+    return nodeCrypto.verify(
+      null,
+      Buffer.from(message),
+      Crypto.mlDsaPublicKey(publicKeyB64),
+      Buffer.from(signatureB64, "base64")
+    );
+  }
+
+  static deriveExportWrapKey(
+    x25519Shared,
+    mlkemShared,
+    ephemeralPublicKey,
+    kemPublicKey,
+    kemCiphertext
+  ) {
+    const info = Crypto.SHA3(
+      Buffer.concat([
+        Buffer.from("secrez-export-v4"),
+        Buffer.from(kemPublicKey, "base64"),
+        Buffer.from(kemCiphertext, "base64"),
+        Buffer.from(ephemeralPublicKey, "base64"),
+      ])
+    );
+    return new Uint8Array(
+      nodeCrypto.hkdfSync(
+        "sha256",
+        Buffer.concat([Buffer.from(x25519Shared), Buffer.from(mlkemShared)]),
+        Buffer.from(ephemeralPublicKey, "base64"),
+        info,
+        32
+      )
+    );
   }
 
   static getTimestampWithMicroseconds() {

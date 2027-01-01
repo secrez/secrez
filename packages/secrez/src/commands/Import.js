@@ -85,6 +85,13 @@ class Import extends require("../Command") {
         name: "public-key",
         type: String,
       },
+      {
+        name: "contacts",
+        alias: "c",
+        type: String,
+        completionType: "contact",
+        isCompletable: true,
+      },
     ];
   }
 
@@ -116,6 +123,10 @@ class Import extends require("../Command") {
         [
           "import seed.json.secrez",
           "imports seed.json trying to decrypt it using the key shared with the contact who encrypted the data",
+        ],
+        [
+          "import seed.json.secrez -c clint",
+          "imports seed.json.secrez only if clint encrypted it",
         ],
         [
           "import seed.json.secrez--public-key Tush76/u+..... ",
@@ -191,6 +202,11 @@ class Import extends require("../Command") {
     let ifs = this.internalFs;
     let efs = this.externalFs;
     let fileCipher = new FileCipher(this.secrez);
+    if (options.contacts && !options.contactPublicKey) {
+      options.contactPublicKey = await this.getContactPublicKey(
+        options.contacts
+      );
+    }
     let p = efs.getNormalizedPath(options.path);
     if (await fs.pathExists(p)) {
       let isDir = await efs.isDir(p);
@@ -238,7 +254,12 @@ class Import extends require("../Command") {
           isEncryptedBinary = /\.secrezb(|\.\w+)$/.test(basename);
           basename = basename.replace(/\.secrez(|b)(|\.\w+)$/, "");
         }
-        if (isEncrypted && !contactsPublicKeys && !options.publicKey) {
+        if (
+          isEncrypted &&
+          !contactsPublicKeys &&
+          !options.publicKey &&
+          !options.contactPublicKey
+        ) {
           contactsPublicKeys = await this.getContactsPublicKeys();
         }
         let name = await this.internalFs.tree.getVersionedBasename(basename);
@@ -276,6 +297,7 @@ class Import extends require("../Command") {
               }
               c[2] = fileCipher.decryptFile(c[2], options);
             } catch (e) {
+              result.pop();
               this.skipped.push([path.basename(c[0]), e.message]);
               continue;
             }
@@ -312,6 +334,19 @@ class Import extends require("../Command") {
       publicKeys.push(contact[1].publicKey);
     }
     return publicKeys;
+  }
+
+  async getContactPublicKey(name) {
+    let contacts = await this.prompt.commands.contacts.contacts({
+      list: true,
+      asIs: true,
+    });
+    for (let contact of contacts) {
+      if (contact[0] === name) {
+        return contact[1].publicKey;
+      }
+    }
+    throw new Error(`A contact named "${name}" does not exist`);
   }
 
   async expand(options) {

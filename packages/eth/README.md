@@ -10,6 +10,10 @@ API documentation
 
 ## History
 
+**0.0.9**
+
+- require Node.js 24.22.1 or later (`engines.node >=24.22.1`)
+
 **0.0.6**
 
 - replace deprecated `ethereumjs-util` with `ethers.getAddress()` in `equals()`
@@ -29,10 +33,10 @@ API documentation
   6 passing (1s)
 
 ----------|---------|----------|---------|---------|-------------------
-File      | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s
+File      | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s 
 ----------|---------|----------|---------|---------|-------------------
-All files |     100 |      100 |     100 |     100 |
- index.js |     100 |      100 |     100 |     100 |
+All files |     100 |      100 |     100 |     100 |                   
+ index.js |     100 |      100 |     100 |     100 |                   
 ----------|---------|----------|---------|---------|-------------------
 ```
 

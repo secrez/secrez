@@ -4,7 +4,9 @@ const chalk = require("chalk");
 const _ = require("lodash");
 const path = require("path");
 const fs = require("fs-extra");
-const stdout = require("test-console").stdout;
+const testConsole = require("test-console");
+const stdout = testConsole.stdout;
+const stderr = testConsole.stderr;
 const { execAsync, decolorize } = require("./lib/utils0");
 const config = require("./lib/coreConfig");
 const Entry = require("./lib/Entry0");
@@ -74,11 +76,17 @@ const helpers = {
     return output;
   },
 
-  async noPrint(func) {
+  async noPrint(func, options = {}) {
     let inspect = stdout.inspect();
-    let ret = await func;
-    inspect.restore();
-    return ret;
+    let inspectErr = options.stderr ? stderr.inspect() : undefined;
+    try {
+      return await func;
+    } finally {
+      inspect.restore();
+      if (inspectErr) {
+        inspectErr.restore();
+      }
+    }
   },
 
   async copyImageToClipboard(image) {
