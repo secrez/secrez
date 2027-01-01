@@ -14,7 +14,8 @@
 - adding or updating a contact keeps the name you typed
 - require Node.js 24.22.1 or later (`engines.node >=24.22.1`), the Node 24 release with the October 2026 security fixes that 22.23.4 has on Node 22
 - `ls -l` prints `total` and the number of listed entries before the details
-- companion workspace releases: `@secrez/core@2.0.3`, `@secrez/crypto@1.2.2`, `@secrez/fs@1.2.4`, `@secrez/eth@0.0.9`, `@secrez/utils@1.1.4`, `@secrez/prompt@1.0.4`, `@secrez/test-helpers@2.0.7`
+- `chat -l contact` listens and prints the address. `chat contact address:port` calls that contact. The session shows the messages on screen. A contact with the old public key stops the command
+- companion workspace releases: `@secrez/chat@0.1.0`, `@secrez/core@2.0.3`, `@secrez/crypto@1.2.2`, `@secrez/fs@1.2.4`, `@secrez/eth@0.0.9`, `@secrez/utils@1.1.4`, `@secrez/prompt@1.0.4`, `@secrez/test-helpers@2.0.7`
 
 **2.2.4**
 

@@ -149,6 +149,7 @@ Available commands:
   alias     Create aliases of other commands.
   cat       Shows the content of a file.
   cd        Changes the working directory.
+  chat      Chats with one contact.
   conf      Shows the current configuration and allows changing the password.
   contacts  Manages your contacts
   copy      Copy a text file to the clipboard.
@@ -387,7 +388,9 @@ However, if you need to edit the exported file to fix paths and names, it is mor
 
 It has been removed in version 0.11.0 due to potential critical issues with Python and the required libraries on MacOS (2FA may be restored if a pure Javascript library becomes available).
 
-## (experimental) End-to-end encrypted communication with other accounts
+## Chat with one contact
+
+`chat -l bob` listens and prints an address. Tell Bob that address outside Secrez. Bob runs `chat` with your contact name and that address, for example `chat alice 192.168.1.20:7777`. The two accounts must already have each other in Contacts, with a `v5$` public key. A line that is only `.q` closes the chat and returns to the prompt. This first version needs a direct path to the listening address: the same network, a reachable port, or a VPN that already connects the two machines.
 
 Starting from version 0.8.0, Secrez allowed you to exchange encrypted messages with other users. To do so, it was using the packages `@secrez/courier`, `@secrez/hub`, `@secrez/tls` and `@secrez/tunnel`. Those four packages have been removed in version 2.0.0 since the feature was hard to maintain and not very used.
 

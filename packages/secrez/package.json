@@ -1,6 +1,6 @@
 {
   "name": "secrez",
-  "version": "2.3.0-beta.2",
+  "version": "2.3.0-beta.3",
   "license": "MIT",
   "scripts": {
     "dev": "cross-env NODE_ENV=dev bin/secrez.js -c `pwd`/tmp/secrez-dev -l `pwd`/tmp",
@@ -16,6 +16,7 @@
     "exclude": []
   },
   "dependencies": {
+    "@secrez/chat": "workspace:~0.1.0",
     "@secrez/core": "workspace:~2.0.3",
     "@secrez/crypto": "workspace:~1.2.2",
     "@secrez/eth": "workspace:~0.0.9",
